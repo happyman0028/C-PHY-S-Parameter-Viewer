@@ -265,7 +265,7 @@ class DatasetSettingsDialog(QtWidgets.QDialog):
 class MainWindow(QtWidgets.QMainWindow):
     def __init__(self, parent=None, *, settings: QtCore.QSettings | None = None) -> None:
         super().__init__(parent, QtCore.Qt.Window)
-        self.setWindowTitle("C-PHY S-Parameter Viewer & Analyzer — v1.3")
+        self.setWindowTitle("C-PHY S-Parameter Viewer & Analyzer — v1.4")
         self.resize(1600, 980)
         self.setMinimumSize(1100, 720)
         self.datasets: dict[str, Dataset] = {}
@@ -907,7 +907,6 @@ class MainWindow(QtWidgets.QMainWindow):
         self.status.showMessage(f'Renamed plot to "{requested_name}"', 3000)
 
     def _refresh_plot_list(self) -> None:
-        current = self.active_plot_id
         self.plot_list.blockSignals(True)
         self.plot_list.clear()
         for plot in self.plots:
@@ -943,12 +942,18 @@ class MainWindow(QtWidgets.QMainWindow):
                 button.setAutoRaise(False)
                 row_layout.addWidget(button)
             self.plot_list.setItemWidget(item, row_widget)
-        if current:
-            for row in range(self.plot_list.count()):
-                if self.plot_list.item(row).data(QtCore.Qt.UserRole) == current:
-                    self.plot_list.setCurrentRow(row)
-                    break
         self.plot_list.blockSignals(False)
+        self._sync_plot_list_selection()
+
+    def _sync_plot_list_selection(self) -> None:
+        current = self.plot_list.currentItem()
+        if current is not None and current.data(QtCore.Qt.UserRole) == self.active_plot_id:
+            return
+        for row in range(self.plot_list.count()):
+            if self.plot_list.item(row).data(QtCore.Qt.UserRole) == self.active_plot_id:
+                with QtCore.QSignalBlocker(self.plot_list):
+                    self.plot_list.setCurrentRow(row)
+                return
 
     def go_to_plot(self, plot_id: str) -> None:
         widget = self.plot_widgets.get(plot_id)
@@ -997,7 +1002,7 @@ class MainWindow(QtWidgets.QMainWindow):
         for key, widget in self.plot_widgets.items():
             widget.set_active(key == plot_id)
         self._refresh_trace_table()
-        self._refresh_plot_list()
+        self._sync_plot_list_selection()
         plot = self.active_plot()
         if plot:
             self.status.showMessage(f"Active plot: {plot.name}", 4000)

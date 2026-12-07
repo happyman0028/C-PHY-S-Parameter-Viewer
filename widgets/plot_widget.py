@@ -13,13 +13,30 @@ from core.models import Dataset, MarkerConfig, PlotConfig
 from core.network_transform import extract_dataset
 from core.sparameter_math import DisplayFormat, axis_label, format_trace
 
-STYLE_MAP = {
-    "Solid": QtCore.Qt.SolidLine,
-    "Dash": QtCore.Qt.DashLine,
-    "Dot": QtCore.Qt.DotLine,
-    "Dash Dot": QtCore.Qt.DashDotLine,
+TRACE_DASH_PATTERNS = {
+    "Dash": (11.0, 8.0),
+    "Dot": (0.3, 9.0),
 }
 MARKER_COLORS = ("#f4d35e", "#ff6b6b", "#7bdff2", "#b2f7ef", "#cdb4db", "#f7a072", "#a7c957", "#f15bb5")
+
+
+def trace_pen(
+    color: str | QtGui.QColor,
+    line_style: str,
+    width: float,
+    *,
+    cap: QtCore.Qt.PenCapStyle = QtCore.Qt.SquareCap,
+) -> QtGui.QPen:
+    qt_style = QtCore.Qt.DashDotLine if line_style == "Dash Dot" else QtCore.Qt.SolidLine
+    pen = pg.mkPen(color, width=width, style=qt_style)
+    pattern = TRACE_DASH_PATTERNS.get(line_style)
+    if pattern is not None:
+        # Qt measures custom dash patterns in pen widths. Keep the cadence
+        # consistent when drawing legend samples or highlighting a trace.
+        pen.setDashPattern([length / width for length in pattern])
+        cap = QtCore.Qt.RoundCap if line_style == "Dot" else QtCore.Qt.FlatCap
+    pen.setCapStyle(cap)
+    return pen
 
 
 class EndpointAxisItem(pg.AxisItem):
@@ -338,9 +355,7 @@ class DockedLegendLineSample(QtWidgets.QWidget):
         color = QtGui.QColor(self.color)
         if not self.entry_visible:
             color.setAlpha(90)
-        pen = QtGui.QPen(color, 2.2, STYLE_MAP.get(self.line_style, QtCore.Qt.SolidLine))
-        pen.setCapStyle(QtCore.Qt.FlatCap)
-        painter.setPen(pen)
+        painter.setPen(trace_pen(color, self.line_style, width=2.2, cap=QtCore.Qt.FlatCap))
         painter.drawLine(2, self.height() // 2, self.width() - 2, self.height() // 2)
 
 
@@ -813,9 +828,7 @@ class CurveStylePreview(QtWidgets.QWidget):
     def paintEvent(self, _event) -> None:
         painter = QtGui.QPainter(self)
         painter.setRenderHint(QtGui.QPainter.Antialiasing)
-        pen = QtGui.QPen(QtGui.QColor(self.color), 2.4, STYLE_MAP.get(self.line_style, QtCore.Qt.SolidLine))
-        pen.setCapStyle(QtCore.Qt.FlatCap)
-        painter.setPen(pen)
+        painter.setPen(trace_pen(self.color, self.line_style, width=2.4, cap=QtCore.Qt.FlatCap))
         center = self.rect().center().y()
         painter.drawLine(7, center, self.width() - 7, center)
         painter.end()
@@ -1435,10 +1448,10 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
             previewed = index == self.preview_trace_index and not selected
             removal_preview = index == self.preview_trace_index and selected
             removal_color = "#b42318" if self.theme == "Light" else "#ff6b6b"
-            item.setPen(pg.mkPen(
+            item.setPen(trace_pen(
                 removal_color if removal_preview else self._display_color(trace.color),
+                trace.line_style,
                 width=4.2 if removal_preview else 3.4 if selected else 2.6 if previewed else 1.7,
-                style=STYLE_MAP.get(trace.line_style, QtCore.Qt.SolidLine),
             ))
             item.setZValue(120 if removal_preview else 100 if selected else 50 if previewed else 0)
         self._refresh_legend_labels(indices=target_indices if indices is not None else None)
@@ -1545,7 +1558,7 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
         idle_factor, idle_antialias = self._idle_render_state()
         for rendered, (index, trace, dataset) in enumerate(renderable, 1):
             y = self._formatted_trace(dataset, trace.parameter)
-            pen = pg.mkPen(self._display_color(trace.color), width=1.7, style=STYLE_MAP.get(trace.line_style, QtCore.Qt.SolidLine))
+            pen = trace_pen(self._display_color(trace.color), trace.line_style, width=1.7)
             item = self.plot.plot(
                 dataset.frequency_hz / 1e9, y, pen=pen,
                 name=f"{dataset.name}: {trace.parameter}", connect="finite",

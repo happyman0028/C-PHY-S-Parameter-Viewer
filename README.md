@@ -1,4 +1,4 @@
-# C-PHY S-Parameter Viewer & Analyzer — v1.3
+# C-PHY S-Parameter Viewer & Analyzer — v1.4
 
 Windows desktop engineering tool for C-PHY S6P and DIFF S4P analysis. It converts single-ended Touchstone data into C-PHY or DIFF modal S-parameters while retaining access to every SE trace.
 
@@ -21,10 +21,10 @@ Build in a clean virtual environment so another installed Qt binding cannot be c
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-build.txt
 $env:QT_API = "pyside6"
-.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean C-PHY-S-Parameter-Viewer-v1.3.spec
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean C-PHY-S-Parameter-Viewer-v1.4.spec
 ```
 
-The release specification excludes an incompatible ICU DLL that may be discovered elsewhere on the build machine and uses the Windows system ICU expected by Qt. It also keeps the bundled MSVC runtime aligned with the PySide6 wheel. The resulting file is `dist\C-PHY-S-Parameter-Viewer-v1.3.exe`.
+The release specification excludes an incompatible ICU DLL that may be discovered elsewhere on the build machine and uses the Windows system ICU expected by Qt. It also keeps the bundled MSVC runtime aligned with the PySide6 wheel. The resulting file is `dist\C-PHY-S-Parameter-Viewer-v1.4.exe`.
 
 ## Quick start
 

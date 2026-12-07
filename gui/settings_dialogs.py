@@ -223,6 +223,9 @@ class GuideDialog(QtWidgets.QDialog):
         for title, html in pages:
             if title == "4. Revision History":
                 html = (
+                    "<h2>v1.4</h2><ul>"
+                    "<li>Longer Dash segments and wider Dot spacing in plots, Legends, and image exports</li>"
+                    "<li>Plot selection preserves the left Plots list scroll position</li></ul>"
                     "<h2>v1.3</h2><ul>"
                     "<li>Interactive guided tour with bundled S2P, S4P, and S6P examples</li>"
                     "<li>Ctrl/Shift dataset multi-select and compact dataset frequency column</li>"

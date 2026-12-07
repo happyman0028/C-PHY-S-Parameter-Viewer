@@ -475,6 +475,63 @@ def test_trace_table_preserves_scroll_after_editing_properties(monkeypatch):
     table.close()
 
 
+def test_dash_and_dot_remain_distinguishable_in_export_with_the_same_color():
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    frequency = np.linspace(1e9, 5e9, 61)
+    values = np.zeros((frequency.size, 4, 4), complex)
+    values[:, 0, 0] = 0.5
+    values[:, 1, 1] = 0.2
+    dataset = Dataset("DUT", "dut.s4p", frequency, values, 50, network_type="dphy")
+    traces = [
+        TraceConfig(dataset.id, "S11", color="#ff00ff", line_style="Dash"),
+        TraceConfig(dataset.id, "S22", color="#ff00ff", line_style="Dot"),
+    ]
+    widget = AnalyzerPlotWidget(PlotConfig("Plot", traces=traces), {dataset.id: dataset}, {}, "Dark")
+    widget.resize(800, 680)
+    widget.show()
+    app.processEvents()
+    try:
+        for index, cap in enumerate((QtCore.Qt.FlatCap, QtCore.Qt.RoundCap)):
+            sample = widget.legend.items[index][0]
+            assert sample.item.opts["pen"].capStyle() == cap
+            assert sample.item.opts["pen"].style() == QtCore.Qt.CustomDashLine
+
+        def stroke_runs(image):
+            image = image.convertToFormat(QtGui.QImage.Format.Format_RGB888)
+            width, height = image.width(), image.height()
+            pixels = np.frombuffer(image.constBits(), dtype=np.uint8).reshape(height, image.bytesPerLine())
+            rgb = pixels[:, :width * 3].reshape(height, width, 3)[:, width // 4 : -(width // 16)]
+            green = rgb[:, :, 1].astype(np.int16)
+            ink = (rgb[:, :, 0] > green + 45) & (rgb[:, :, 2] > green + 45)
+            painted_rows = np.flatnonzero(ink.any(axis=1))
+            dash_rows, dot_rows = np.split(painted_rows, np.where(np.diff(painted_rows) > 1)[0] + 1)
+
+            def runs_for_rows(rows):
+                columns = np.flatnonzero(ink[rows].any(axis=0))
+                return np.split(columns, np.where(np.diff(columns) > 1)[0] + 1)
+
+            return runs_for_rows(dash_rows), runs_for_rows(dot_rows)
+
+        image = widget.render_pixmap().toImage()
+        dash_runs, dot_runs = stroke_runs(image)
+        assert len(dot_runs) > len(dash_runs) > 5
+        assert max(map(len, dash_runs)) >= 10
+        assert max(map(len, dot_runs)) <= 4
+        assert np.median([later[0] - earlier[-1] - 1 for earlier, later in zip(dash_runs, dash_runs[1:])]) >= 7
+        assert np.median(np.diff([run[0] for run in dot_runs])) >= 9
+
+        half_size = image.scaled(
+            image.width() // 2, image.height() // 2,
+            QtCore.Qt.IgnoreAspectRatio, QtCore.Qt.SmoothTransformation,
+        )
+        small_dash_runs, small_dot_runs = stroke_runs(half_size)
+        assert len(small_dot_runs) > len(small_dash_runs) > 5
+        assert max(map(len, small_dash_runs)) >= 4
+        assert max(map(len, small_dot_runs)) <= 2
+    finally:
+        widget.close()
+
+
 def test_cancel_report_legend_editor_keeps_analysis_mode(monkeypatch):
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     frequency = np.array([1e9, 2e9])
@@ -1471,7 +1528,7 @@ def test_main_window_exposes_v1_import_theme_guide_and_plot_settings_actions():
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     window = MainWindow()
     labels = {action.text() for action in window.findChildren(QtGui.QAction)}
-    assert "v1.3" in window.windowTitle()
+    assert "v1.4" in window.windowTitle()
     assert {"Import SNP", "UnLock", "Guide", "Plot Settings", "Export Plot PNG", "Export Trace CSV"} <= labels
     assert "Import S6P" not in labels and "Import S4P" not in labels
     toolbar_labels = [action.text() for action in window.findChildren(QtWidgets.QToolBar)[0].actions()]
@@ -1620,6 +1677,42 @@ def test_freeze_action_locks_plot_width_until_unfrozen():
     assert widget.maximumWidth() > original_width
     window.close()
     assert app is not None
+
+
+def test_selecting_a_plot_row_keeps_the_plot_list_scroll_position():
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    window = MainWindow()
+    try:
+        for _ in range(8):
+            window.add_plot()
+        window.control_tabs.setCurrentWidget(window.active_trace_page)
+        plot_list = window.plot_list
+        plot_list.setFixedHeight(125)
+        window.show()
+        app.processEvents()
+
+        plot_list.scrollToItem(plot_list.item(4), QtWidgets.QAbstractItemView.ScrollHint.PositionAtTop)
+        app.processEvents()
+        list_scroll = plot_list.verticalScrollBar()
+        initial_scroll = list_scroll.value()
+        assert 0 < initial_scroll < list_scroll.maximum()
+        target = plot_list.item(5)
+        row_widget = plot_list.itemWidget(target)
+        rect = plot_list.visualItemRect(target)
+        click_position = QtCore.QPoint(rect.left() + 12, rect.center().y())
+        assert plot_list.viewport().rect().contains(click_position)
+        target_id = target.data(QtCore.Qt.UserRole)
+        assert window.active_plot_id != target_id
+
+        QtTest.QTest.mouseClick(plot_list.viewport(), QtCore.Qt.LeftButton, pos=click_position)
+        app.processEvents()
+
+        assert window.active_plot_id == target_id
+        assert plot_list.currentRow() == 5
+        assert list_scroll.value() == initial_scroll
+        assert plot_list.itemWidget(plot_list.item(5)) is row_widget
+    finally:
+        window.close()
 
 
 def test_plot_list_go_clone_and_double_confirm_delete(monkeypatch):
