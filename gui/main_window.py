@@ -13,6 +13,7 @@ from core.network_transform import extract_dataset, normalize_se_dataset
 from core.sparameter_math import format_trace
 from core.touchstone_loader import load_touchstone
 from core.workspace import load_workspace, save_workspace
+from gui.excel_dialog import export_excel
 from gui.settings_dialogs import (
     UI_SCALE_KEY,
     GuideDialog,
@@ -265,7 +266,7 @@ class DatasetSettingsDialog(QtWidgets.QDialog):
 class MainWindow(QtWidgets.QMainWindow):
     def __init__(self, parent=None, *, settings: QtCore.QSettings | None = None) -> None:
         super().__init__(parent, QtCore.Qt.Window)
-        self.setWindowTitle("C-PHY S-Parameter Viewer & Analyzer — v1.4")
+        self.setWindowTitle("C-PHY S-Parameter Viewer & Analyzer — v1.5")
         self.resize(1600, 980)
         self.setMinimumSize(1100, 720)
         self.datasets: dict[str, Dataset] = {}
@@ -407,6 +408,9 @@ class MainWindow(QtWidgets.QMainWindow):
         export_png = QtGui.QAction("Export Plot PNG", self)
         export_png.triggered.connect(self.export_active_png)
         toolbar.addAction(export_png)
+        excel = QtGui.QAction("Export Excel", self)
+        excel.triggered.connect(lambda: export_excel(self))
+        toolbar.addAction(excel)
         export_csv = QtGui.QAction("Export Trace CSV", self)
         export_csv.triggered.connect(self.export_active_csv)
         toolbar.addAction(export_csv)

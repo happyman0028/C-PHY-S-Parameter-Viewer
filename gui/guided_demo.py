@@ -42,7 +42,8 @@ class GuidedDemo(QtWidgets.QDockWidget):
              "to read the value of each visible trace. Click R in the Legend to edit report labels.",
              "Show 5 GHz marker", self.show_example_marker),
             ("Export and save",
-             "Export Plot PNG or use Copy on the plot to copy it. Export Trace CSV saves trace values. "
+             "Export Plot PNG or use Copy on the plot to copy it. Export Excel combines all plots in one workbook. "
+             "Export Trace CSV saves the active plot at its original frequencies. "
              "Save Workspace lets you reopen the datasets, curves and markers later.",
              "Export demo PNG…", self.export_example),
         )

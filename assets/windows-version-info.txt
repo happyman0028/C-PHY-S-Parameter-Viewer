@@ -1,7 +1,7 @@
 VSVersionInfo(
     ffi=FixedFileInfo(
-        filevers=(1, 4, 0, 0),
-        prodvers=(1, 4, 0, 0),
+        filevers=(1, 5, 0, 0),
+        prodvers=(1, 5, 0, 0),
         mask=0x3F,
         flags=0,
         OS=0x40004,
@@ -13,10 +13,10 @@ VSVersionInfo(
         StringFileInfo([
             StringTable('040904B0', [
                 StringStruct('FileDescription', 'C-PHY S-Parameter Viewer & Analyzer'),
-                StringStruct('FileVersion', '1.4.0.0'),
-                StringStruct('OriginalFilename', 'C-PHY-S-Parameter-Viewer-v1.4.exe'),
+                StringStruct('FileVersion', '1.5.0.0'),
+                StringStruct('OriginalFilename', 'C-PHY-S-Parameter-Viewer-v1.5.exe'),
                 StringStruct('ProductName', 'C-PHY S-Parameter Viewer & Analyzer'),
-                StringStruct('ProductVersion', '1.4.0.0')
+                StringStruct('ProductVersion', '1.5.0.0')
             ])
         ]),
         VarFileInfo([VarStruct('Translation', [0x0409, 1200])])

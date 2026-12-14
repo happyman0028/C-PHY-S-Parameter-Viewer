@@ -193,7 +193,9 @@ class GuideDialog(QtWidgets.QDialog):
             <li>Use <b>Save Workspace</b> / <b>Load Workspace</b> to preserve datasets, mapping, impedance, plots, traces and markers.</li>
             <li>Use <b>Plot Settings</b> for font sizes, rendering quality and persistent PNG/Clipboard options. Export the active plot as PNG, export traces as CSV, or use its <b>Copy</b> button to copy the configured image.</li>
             </ol>
-            <h2>Main Toolbar</h2><p>The right-side order is <b>✓ UnLock / closed-lock Lock → Plot Settings → Export Plot PNG → Export Trace CSV → Light/Dark Mode → Guide</b>. The state icons are custom theme-aware drawings rather than system emoji.</p>
+            <h2>Export Excel</h2><p>Combine all plots into one workbook. Visible traces are included by default. Select Include hidden traces to include curves hidden in the legend or trace table. Each parameter and display format gets its own sheet, with one column per dataset. Summary lists original sweeps, mapping, impedances and links.</p>
+            <p>Choose a shared frequency range in MHz or use Common Range (intersection) or Full Range (union limits). Points uses equal intervals including both ends. Step adds a shorter final interval if needed unless Include Stop is unchecked. Complex Linear interpolates real and imaginary components before formatting. Outside coverage cells are blank. Group delay needs three covered output points.</p>
+            <h2>Main Toolbar</h2><p>The right-side order is <b>✓ UnLock / closed-lock Lock → Plot Settings → Export Plot PNG → Export Excel → Export Trace CSV → Light/Dark Mode → Guide</b>. The state icons are custom theme-aware drawings rather than system emoji.</p>
             <h2>Plot Mouse Controls</h2><ul>
             <li><b>Hold Ctrl + move:</b> preview an unselected curve in blue/cyan; an already-selected curve changes to red as a removal preview.</li>
             <li><b>Ctrl + left-click:</b> add an unselected curve or remove an already-selected curve. Repeat to select multiple curves.</li>
@@ -223,6 +225,12 @@ class GuideDialog(QtWidgets.QDialog):
         for title, html in pages:
             if title == "4. Revision History":
                 html = (
+                    "<h2>v1.5</h2><ul>"
+                    "<li>Export Excel combines all plots in one workbook, with a linked Summary and one sheet per parameter and display format.</li>"
+                    "<li>Preview dataset coverage and set a common MHz grid by Step or Points. Complex linear interpolation runs before display conversion.</li>"
+                    "<li>Improved contrast for tables and controls in both themes.</li></ul>"
+                    "<p>新增 Excel 匯出，將所有圖表依參數與顯示格式分頁。Summary 可查閱原始掃頻、埠位對應與參考阻抗。"
+                    "可預覽頻率涵蓋範圍，依間距或點數設定 MHz 頻率軸，先進行複數線性插值再換算顯示值。改善深淺色表格與控制項的對比。</p>"
                     "<h2>v1.4</h2><ul>"
                     "<li>Longer Dash segments and wider Dot spacing in plots, Legends, and image exports</li>"
                     "<li>Plot selection preserves the left Plots list scroll position</li></ul>"

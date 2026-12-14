@@ -1,6 +1,14 @@
-# C-PHY S-Parameter Viewer & Analyzer — v1.4
+# C-PHY S-Parameter Viewer & Analyzer — v1.5
 
-Windows desktop engineering tool for C-PHY S6P and DIFF S4P analysis. It converts single-ended Touchstone data into C-PHY or DIFF modal S-parameters while retaining access to every SE trace.
+Windows desktop viewer for single-ended Touchstone data, C-PHY modal analysis (S6P), and differential mixed-mode analysis (S4P).
+
+[Download v1.5 for Windows · 下載 Windows 執行檔](https://github.com/happyman0028/C-PHY-S-Parameter-Viewer/releases/download/v1.5/C-PHY-S-Parameter-Viewer-v1.5.exe) · [Release notes · 更新說明](RELEASE-v1.5.md)
+
+## What's new in v1.5 · 本次更新
+
+**Export Excel** combines all plots into one workbook. Review the source sweeps, choose a shared MHz range, and specify Step or Points. Summary links to each parameter and display format. The preview tables and controls now have higher contrast in both themes.
+
+**Export Excel** 可將所有圖表合併至同一份活頁簿。先預覽原始掃頻範圍，再以間距或點數設定共用的 MHz 頻率軸。點擊 Summary 中的連結即可跳到各參數與顯示格式的分頁。深色與淺色模式的預覽表格及控制項也已改善對比。
 
 ## Install and run
 
@@ -21,10 +29,10 @@ Build in a clean virtual environment so another installed Qt binding cannot be c
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-build.txt
 $env:QT_API = "pyside6"
-.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean C-PHY-S-Parameter-Viewer-v1.4.spec
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean C-PHY-S-Parameter-Viewer-v1.5.spec
 ```
 
-The release specification excludes an incompatible ICU DLL that may be discovered elsewhere on the build machine and uses the Windows system ICU expected by Qt. It also keeps the bundled MSVC runtime aligned with the PySide6 wheel. The resulting file is `dist\C-PHY-S-Parameter-Viewer-v1.4.exe`.
+The release specification excludes an incompatible ICU DLL that may be discovered elsewhere on the build machine and uses the Windows system ICU expected by Qt. It also keeps the bundled MSVC runtime aligned with the PySide6 wheel. The resulting file is `dist\C-PHY-S-Parameter-Viewer-v1.5.exe`.
 
 ## Quick start
 
@@ -138,6 +146,7 @@ The **Single-ended** trace type provides all logical DUT-port parameters: 36 (`S
 - Resizable active-trace columns and clickable sorting by visibility, dataset, natural parameter order, color, or style
 - Active-trace search across dataset, filename, path, and parameter; supports `*` wildcard, `/` OR, and whitespace AND
 - Active-plot PNG export from the main toolbar and long-form CSV trace export
+- **Export Excel** combines all plots into one .xlsx file. Summary links to sheets grouped by parameter and display format. Each dataset appears once per sheet. Hidden traces are optional. Set a shared MHz range and Step or Points. Complex linear interpolation precedes display conversion. Unmeasured frequencies stay blank.
 - Shared Plot/PNG settings for export theme, marker lines, marker information panel, GUI ratio, presets, and custom pixel dimensions; settings persist across restarts
 - JSON workspace save/load with missing-file relocation
 - ALL-C-PHY / ALL-DIFF Add Trace entries when two or more matching datasets are loaded
