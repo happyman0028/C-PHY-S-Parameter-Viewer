@@ -264,7 +264,7 @@ class GuideDialog(QtWidgets.QDialog):
                 <p>新增標記後展開「標記資訊」，可拖曳標記或輸入 GHz，讀值取最近的原始頻率點。隱藏曲線不列讀值。</p>
                 <h2>阻抗</h2><p>每個實體埠只可用一次。C-PHY 的 X、Y、CM 標稱阻抗分別為 SE 的 2 倍、1.5 倍及 1/3。DIFF 的 DM、CM 分別為 2 倍和 1/2。P+、P− 順序決定差模極性。</p>"""),
                 ("4. 版本紀錄", """<h2>目前版本</h2><p>繁體中文與英文切換，介面縮放即時套用。</p>
-                <h3>v1.5</h3><p>新增繁體中文介面、即時縮放及可隨工作區儲存的資料集群組。多選支援檔名自然排序與搜尋。Excel 支援跨圖匯出、Summary、頻率預覽及複數線性插值。</p>
+                <h3>v1.6</h3><p>新增繁體中文介面、即時縮放及可隨工作區儲存的資料集群組。多選支援檔名自然排序與搜尋。</p><h3>v1.5</h3><p>Excel 支援跨圖匯出、Summary、頻率預覽及複數線性插值。</p>
                 <h3>v1.4</h3><p>改善虛線與點線辨識度，保留圖表清單捲動位置。</p>
                 <h3>v1.3</h3><p>互動教學、多選資料集、圖例捲動與複製功能。</p>
                 <h3>v1.2</h3><p>介面縮放、報告圖例尺寸及應用程式圖示。</p>
@@ -275,8 +275,8 @@ class GuideDialog(QtWidgets.QDialog):
             if title == "4. Revision History":
                 html = (
                     "<p>Choose English or 繁體中文 and adjust UI scale in Plot Settings. Click OK to apply immediately.</p>"
-                    "<h2>v1.5</h2><ul>"
-                    "<li>English and Traditional Chinese interface, live scaling, saved dataset groups, natural filename sorting and wildcard search.</li>"
+                    "<h2>v1.6</h2><ul>"
+                    "<li>English and Traditional Chinese interface, live scaling, saved dataset groups, natural filename sorting and wildcard search.</li></ul><h2>v1.5</h2><ul>"
                     "<li>Export Excel combines all plots in one workbook, with a linked Summary and one sheet per parameter and display format.</li>"
                     "<li>Preview dataset coverage and set a common MHz grid by Step or Points. Complex linear interpolation runs before display conversion.</li>"
                     "<li>Improved contrast for tables and controls in both themes.</li></ul>"

@@ -282,7 +282,7 @@ class DatasetSettingsDialog(QtWidgets.QDialog):
 class MainWindow(QtWidgets.QMainWindow):
     def __init__(self, parent=None, *, settings: QtCore.QSettings | None = None) -> None:
         super().__init__(parent, QtCore.Qt.Window)
-        self.setWindowTitle("C-PHY S-Parameter Viewer & Analyzer — v1.5")
+        self.setWindowTitle("C-PHY S-Parameter Viewer & Analyzer — v1.6")
         self.resize(1600, 980)
         self.setMinimumSize(1100, 720)
         self.datasets: dict[str, Dataset] = {}

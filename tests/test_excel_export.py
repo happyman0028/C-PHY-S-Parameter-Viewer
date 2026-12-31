@@ -34,7 +34,7 @@ def test_frequency_grid():
 def test_workbook(tmp_path):
     plan = Plan(*data())
     file = tmp_path / "測試.xlsx"
-    write_excel(file, plan, Grid.build(10, 60, 10), "v1.5")
+    write_excel(file, plan, Grid.build(10, 60, 10), "v1.6")
     book = load_workbook(file)
     assert book.sheetnames == ["Summary", "S11(dB)", "S11(degree)"]
     rows = list(book["S11(dB)"].values)

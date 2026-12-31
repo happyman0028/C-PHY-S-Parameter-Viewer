@@ -1,10 +1,5 @@
 ## English
 
-**Updated v1.5 build** — Download the EXE again if you have the earlier v1.5 build.
-
-- Choose English or Traditional Chinese in Plot Settings. Preview interface scaling from 70% to 100% without restarting. Excel export stays in English.
-- In Add Trace, use **multiple** to search filenames, sort numbered files naturally and save named groups. Save Workspace keeps your groups for the next session.
-
 Download **C-PHY-S-Parameter-Viewer-v1.5.exe** under Assets and run it on Windows. Python and Microsoft Excel are not required to create workbooks.
 
 - **Export Excel** combines all plots in one .xlsx workbook. Each parameter and display format gets a separate sheet, such as `Sxx21_1R(dB)` or `Sxx21_1R(degree)`. Each dataset appears once per sheet, even if the same trace appears in multiple plots.
@@ -14,11 +9,6 @@ Download **C-PHY-S-Parameter-Viewer-v1.5.exe** under Assets and run it on Window
 - **Preview** shows dataset details, sheets and point counts. Hidden traces are excluded by default. Select Include hidden traces to include curves hidden through either the trace table or legend. Checkboxes, radio buttons and alternating rows are easier to read in both themes.
 
 ## 繁體中文
-
-**v1.5 更新版** — 已下載舊版 v1.5 的使用者請重新下載 EXE。
-
-- 在圖表設定切換繁體中文與英文，介面縮放可即時預覽 70% 至 100%，無須重新啟動。Excel 匯出維持英文。
-- 在「新增曲線」按「多選」，可搜尋檔名、依數字自然排序及儲存命名群組。儲存工作區後，下次載入即可重用群組。
 
 請從 Assets 下載 **C-PHY-S-Parameter-Viewer-v1.5.exe**，在 Windows 直接執行。匯出活頁簿無須另外安裝 Python 或 Microsoft Excel。
 

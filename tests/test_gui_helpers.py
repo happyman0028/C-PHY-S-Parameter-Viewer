@@ -1528,7 +1528,7 @@ def test_main_window_exposes_v1_import_theme_guide_and_plot_settings_actions():
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     window = MainWindow()
     labels = {action.text() for action in window.findChildren(QtGui.QAction)}
-    assert "v1.5" in window.windowTitle()
+    assert "v1.6" in window.windowTitle()
     assert {"Import SNP", "UnLock", "Guide", "Plot Settings", "Export Plot PNG", "Export Trace CSV"} <= labels
     assert "Import S6P" not in labels and "Import S4P" not in labels
     toolbar_labels = [action.text() for action in window.findChildren(QtWidgets.QToolBar)[0].actions()]

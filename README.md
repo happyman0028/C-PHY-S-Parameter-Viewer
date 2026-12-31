@@ -1,14 +1,16 @@
-# C-PHY S-Parameter Viewer & Analyzer — v1.5
+# C-PHY S-Parameter Viewer & Analyzer — v1.6
 
 Windows desktop viewer for single-ended Touchstone data, C-PHY modal analysis (S6P), and differential mixed-mode analysis (S4P).
 
-[Download v1.5 for Windows · 下載 Windows 執行檔](https://github.com/happyman0028/C-PHY-S-Parameter-Viewer/releases/download/v1.5/C-PHY-S-Parameter-Viewer-v1.5.exe) · [Release notes · 更新說明](RELEASE-v1.5.md)
+[Download v1.6 for Windows · 下載 Windows 執行檔](https://github.com/happyman0028/C-PHY-S-Parameter-Viewer/releases/download/v1.6/C-PHY-S-Parameter-Viewer-v1.6.exe) · [Release notes · 更新說明](RELEASE-v1.6.md)
 
-## What's new in v1.5 · 本次更新
+## What's new in v1.6 · 本次更新
 
-**Updated v1.5 build** adds Traditional Chinese, live interface scaling, filename sorting and named dataset groups. Download the EXE again to update an earlier v1.5 installation.
+**v1.6** adds Traditional Chinese, live interface scaling, filename sorting and named dataset groups.
 
-**v1.5 更新版** 新增繁體中文、介面即時縮放、檔名自然排序與資料集群組。已使用舊版 v1.5 的使用者請重新下載執行檔。
+**v1.6 更新版** 新增繁體中文、介面即時縮放、檔名自然排序與資料集群組。
+
+### v1.5 · Excel export
 
 **Export Excel** combines all plots into one workbook. Review the source sweeps, choose a shared MHz range, and specify Step or Points. Summary links to each parameter and display format. The preview tables and controls now have higher contrast in both themes.
 
@@ -33,10 +35,10 @@ Build in a clean virtual environment so another installed Qt binding cannot be c
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-build.txt
 $env:QT_API = "pyside6"
-.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean C-PHY-S-Parameter-Viewer-v1.5.spec
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean C-PHY-S-Parameter-Viewer-v1.6.spec
 ```
 
-The release specification excludes an incompatible ICU DLL that may be discovered elsewhere on the build machine and uses the Windows system ICU expected by Qt. It also keeps the bundled MSVC runtime aligned with the PySide6 wheel. The resulting file is `dist\C-PHY-S-Parameter-Viewer-v1.5.exe`.
+The release specification excludes an incompatible ICU DLL that may be discovered elsewhere on the build machine and uses the Windows system ICU expected by Qt. It also keeps the bundled MSVC runtime aligned with the PySide6 wheel. The resulting file is `dist\C-PHY-S-Parameter-Viewer-v1.6.exe`.
 
 ## Quick start
 

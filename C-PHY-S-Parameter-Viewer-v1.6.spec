@@ -55,7 +55,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='C-PHY-S-Parameter-Viewer-v1.5',
+    name='C-PHY-S-Parameter-Viewer-v1.6',
     icon=str(app_icon),
     version=str(Path(SPECPATH) / 'assets' / 'windows-version-info.txt'),
     debug=False,
