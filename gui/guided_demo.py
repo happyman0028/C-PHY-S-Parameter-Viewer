@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from PySide6 import QtCore, QtWidgets
+from ui_text import chinese, message, tr
 
 from core.touchstone_loader import TouchstoneError, load_touchstone
 
@@ -73,11 +74,21 @@ class GuidedDemo(QtWidgets.QDockWidget):
 
     def update_step(self) -> None:
         title, description, action, _ = self.steps[self.step_index]
+        self.setWindowTitle(tr(self, "Guided Tour"))
+        self.back_button.setText(tr(self, "Back"))
+        if chinese(self):
+            title, description, action = (
+                ("匯入與檢查資料集", "載入內附的 S2P、S4P、S6P 合成範例。展開資料集查看點數、連接埠對應與參考阻抗。", "載入範例檔案"),
+                ("新增與比較曲線", "每個檔案各新增一條曲線。選擇 SE、DIFF 或 C-PHY，按「多選」後用 Ctrl 或 Shift 選取。到「圖表／曲線」修改顏色、線型和顯示狀態。", "新增範例曲線"),
+                ("設定頻率範圍", "套用 1–10 GHz 後用滾輪縮放，Shift＋拖曳平移。按 FIT 回到套用的範圍，按「自動縮放」顯示完整掃頻。", "套用 1–10 GHz"),
+                ("讀取標記數值", "在 5 GHz 加入標記並展開標記資訊。拖曳標記線或輸入頻率查看讀值。按圖例的 R 編輯報告名稱。", "顯示 5 GHz 標記"),
+                ("匯出與儲存", "可匯出 PNG 或複製圖表。Export Excel 整合所有圖表，CSV 保留目前圖表的原始頻率。儲存工作區後可重新載入曲線與標記。", "匯出範例 PNG…"),
+            )[self.step_index]
         self.heading.setText(f"<b>{self.step_index + 1}/{len(self.steps)} · {title}</b>")
         self.description.setText(description)
         self.try_button.setText(action)
         self.back_button.setEnabled(self.step_index > 0)
-        self.next_button.setText("Finish" if self.step_index + 1 == len(self.steps) else "Next")
+        self.next_button.setText(tr(self, "Finish" if self.step_index + 1 == len(self.steps) else "Next"))
 
     def previous_step(self) -> None:
         self.step_index -= 1
@@ -94,7 +105,7 @@ class GuidedDemo(QtWidgets.QDockWidget):
         try:
             self.steps[self.step_index][3]()
         except TouchstoneError as exc:
-            QtWidgets.QMessageBox.warning(self, "Example load failed", str(exc))
+            message(self, "warning", "Example load failed", str(exc))
 
     def load_examples(self) -> None:
         folder = Path(__file__).resolve().parents[1] / "examples"

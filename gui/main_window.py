@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
+from ui_text import EN, ZH, LANGUAGE_KEY, chinese, options, tr, translate_controls, message
 
 from core.models import Dataset, PlotConfig, TraceConfig
 from core.network_transform import extract_dataset, normalize_se_dataset
@@ -140,11 +141,11 @@ class DatasetSettingsDialog(QtWidgets.QDialog):
     def __init__(self, dataset: Dataset, parent=None) -> None:
         super().__init__(parent)
         self.dataset = dataset
-        self.setWindowTitle(f"Port & Reference Impedance — {dataset.name}")
+        self.setWindowTitle(("連接埠與參考阻抗" if chinese(self) else "Port & Reference Impedance") + f" — {dataset.name}")
         self.setModal(True)
         self.setMinimumWidth(430)
 
-        mapping_group = QtWidgets.QGroupBox(f"DUT {dataset.nports}-port mapping")
+        mapping_group = QtWidgets.QGroupBox(f"DUT {dataset.nports} 埠對應設定" if chinese(self) else f"DUT {dataset.nports}-port mapping")
         form = QtWidgets.QFormLayout(mapping_group)
         self.spins = []
         labels = (
@@ -154,6 +155,8 @@ class DatasetSettingsDialog(QtWidgets.QDialog):
                   if dataset.network_type == "dphy" else tuple(f"Logical port {index}" for index in range(1, dataset.nports + 1)))
         )
         for label, value in zip(labels, dataset.port_mapping):
+            if chinese(self):
+                label = label.replace("Side 1", "第 1 端").replace("Side 2", "第 2 端").replace("wire", "導線").replace("Logical port", "邏輯埠")
             spin = QtWidgets.QSpinBox()
             spin.setRange(1, dataset.nports)
             spin.setValue(value)
@@ -161,16 +164,20 @@ class DatasetSettingsDialog(QtWidgets.QDialog):
             form.addRow(label, spin)
         suffix = " P+/P− order sets differential polarity." if dataset.network_type == "dphy" else ""
         note = QtWidgets.QLabel(f"Each physical port 1–{dataset.nports} must appear exactly once.{suffix}")
+        if chinese(self):
+            note.setText(f"實體埠 1–{dataset.nports} 各須使用一次。" + ("P+/P− 順序決定差模極性。" if suffix else ""))
         note.setWordWrap(True)
         form.addRow(note)
 
         impedance_group = QtWidgets.QGroupBox("Reference impedance (power-wave)")
         impedance_form = QtWidgets.QFormLayout(impedance_group)
         source = QtWidgets.QLabel(dataset.source_z0_summary + f" (from {dataset.file_type})")
+        if chinese(self):
+            source.setText(f"{dataset.source_z0_summary}（來自 {dataset.file_type}）")
         self.common_z0 = self._z0_spin(float(dataset.se_reference_z0))
         self.preset = QtWidgets.QComboBox()
         nominal_preset = {"cphy": "C-PHY nominal", "dphy": "DIFF nominal"}.get(dataset.network_type, "SE only")
-        self.preset.addItems((nominal_preset, "Custom") if dataset.network_type != "se" else ("SE only",))
+        options(self.preset, (nominal_preset, "Custom") if dataset.network_type != "se" else ("SE only",))
         # Retired Equal power-wave workspaces appear as Custom; their stored
         # values are treated as explicit post-transform target impedances.
         selected_preset = dataset.impedance_preset if dataset.impedance_preset in {
@@ -195,10 +202,18 @@ class DatasetSettingsDialog(QtWidgets.QDialog):
             if dataset.network_type == "dphy" else
             "Processing: source Z0 → logical port mapping → common SE Z0. This dataset provides single-ended traces only.")
         )
+        if chinese(self):
+            info_text = {
+                "cphy": "原始 Z0 → 共用單端 Z0 → C-PHY 轉換 → 自訂模態 Z0（選用）。\n標稱阻抗已包含在轉換中，X=2×SE、Y=1.5×SE、CM=SE÷3。",
+                "dphy": "原始 Z0 → 共用單端 Z0 → DIFF 轉換 → 自訂模態 Z0（選用）。\n標稱阻抗已包含在轉換中，DM=2×SE、CM=SE÷2。",
+                "se": "原始 Z0 → 邏輯埠對應 → 共用單端 Z0。此資料集僅提供單端曲線。",
+            }[dataset.network_type]
         info = QtWidgets.QLabel(info_text)
         info.setWordWrap(True)
         impedance_form.addRow(info)
         self.apply_all = QtWidgets.QCheckBox(f"Apply impedance settings to all loaded {dataset.analysis_label} datasets")
+        if chinese(self):
+            self.apply_all.setText(f"將阻抗設定套用至所有已載入的 {dataset.analysis_label} 資料集")
         impedance_form.addRow(self.apply_all)
         self.preset.currentTextChanged.connect(self._preset_changed)
         self.common_z0.valueChanged.connect(self._common_changed)
@@ -211,6 +226,7 @@ class DatasetSettingsDialog(QtWidgets.QDialog):
         layout.addWidget(mapping_group)
         layout.addWidget(impedance_group)
         layout.addWidget(buttons)
+        translate_controls(self)
 
     @staticmethod
     def _z0_spin(value: float) -> QtWidgets.QDoubleSpinBox:
@@ -230,7 +246,7 @@ class DatasetSettingsDialog(QtWidgets.QDialog):
         return (
             self.common_z0.value(),
             tuple(spin.value() for spin in self.modal_spins),
-            self.preset.currentText(),
+            self.preset.currentData(),
         )
 
     def _preset_changed(self) -> None:
@@ -242,9 +258,9 @@ class DatasetSettingsDialog(QtWidgets.QDialog):
 
     def _apply_preset_values(self) -> None:
         common = self.common_z0.value()
-        if self.preset.currentText() == "C-PHY nominal":
+        if self.preset.currentData() == "C-PHY nominal":
             values = (2.0 * common, 1.5 * common, common / 3.0)
-        elif self.preset.currentText() == "DIFF nominal":
+        elif self.preset.currentData() == "DIFF nominal":
             values = (2.0 * common, common / 2.0)
         else:
             return
@@ -252,13 +268,13 @@ class DatasetSettingsDialog(QtWidgets.QDialog):
             spin.setValue(value)
 
     def _update_modal_controls(self) -> None:
-        editable = self.preset.currentText() == "Custom"
+        editable = self.preset.currentData() == "Custom"
         for spin in self.modal_spins:
             spin.setEnabled(editable)
 
     def _validate(self) -> None:
         if sorted(self.mapping) != list(range(1, self.dataset.nports + 1)):
-            QtWidgets.QMessageBox.warning(self, "Invalid mapping", f"Use every physical port from 1 through {self.dataset.nports} exactly once.")
+            message(self, "warning", "Invalid mapping", f"每個實體埠 1–{self.dataset.nports} 必須各用一次。" if chinese(self) else f"Use every physical port from 1 through {self.dataset.nports} exactly once.")
             return
         self.accept()
 
@@ -280,12 +296,15 @@ class MainWindow(QtWidgets.QMainWindow):
         self._pending_imported_dataset_count = 0
         self.duplicate_dataset_ids: set[str] = set()
         self.settings = settings if settings is not None else QtCore.QSettings()
+        self.ui_language = self.settings.value(LANGUAGE_KEY, EN, str)
+        self.ui_factor = load_ui_scale(self.settings) / 100
         self._guide_demo_window: MainWindow | None = None
         self.theme = self.settings.value("ui/theme", "Dark", str)
         self.png_settings = load_png_settings(self.settings)
         self._build_ui()
         self._create_actions()
         self._apply_theme()
+        self.apply_interface()
         self.add_plot()
 
     def _build_ui(self) -> None:
@@ -369,6 +388,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _create_actions(self) -> None:
         toolbar = self.addToolBar("Main")
+        self.toolbar = toolbar
         toolbar.setMovable(False)
         toolbar.setIconSize(QtCore.QSize(20, 20))
         toolbar.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -389,6 +409,7 @@ class MainWindow(QtWidgets.QMainWindow):
         spacer.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Preferred)
         toolbar.addWidget(spacer)
         self.freeze_action = QtGui.QAction("UnLock", self)
+        self.freeze_action.setProperty("dynamicLabel", True)
         self.freeze_action.setCheckable(True)
         self.freeze_action.setIcon(plot_lock_state_icon(False, self.theme))
         self.freeze_action.setToolTip("Lock all plot widths at their current sizes")
@@ -402,6 +423,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 toolbar.iconSize().width() + metrics.horizontalAdvance("UnLock") + 30,
             )
             self.freeze_button.setFixedWidth(fixed_width)
+            self.freeze_width = fixed_width
         plot_settings = QtGui.QAction("Plot Settings", self)
         plot_settings.triggered.connect(self.show_plot_settings)
         toolbar.addAction(plot_settings)
@@ -417,13 +439,63 @@ class MainWindow(QtWidgets.QMainWindow):
         self.theme_action = QtGui.QAction("☀ Light Mode" if self.theme == "Dark" else "🌙 Dark Mode", self)
         self.theme_action.triggered.connect(self.toggle_theme)
         toolbar.addAction(self.theme_action)
+        self.theme_action.setProperty("dynamicLabel", True)
         guide = QtGui.QAction("Guide", self)
         guide.triggered.connect(self.show_guide)
         toolbar.addAction(guide)
 
-    def _apply_theme(self) -> None:
+    def apply_interface(self):
+        """Update existing widgets in place without rebuilding plots or dataset lists."""
+        scale = self.ui_factor
+        self.setMinimumSize(round(1100*scale), round(720*scale))
+        self.findChild(QtWidgets.QDockWidget, "controlDock").setMinimumWidth(round(380*scale))
+        self.toolbar.setIconSize(QtCore.QSize(round(20*scale), round(20*scale)))
+        self.freeze_button.setFixedWidth(round(self.freeze_width*scale))
+        self.plot_layout.setSpacing(round(10*scale))
+        self.import_progress.setFixedWidth(round(220*scale))
+        self.trace_table.table.verticalHeader().setDefaultSectionSize(max(23, round(30*scale)))
+        translate_controls(self)
+        self._update_freeze_action_appearance()
+        self.theme_action.setText(tr(self, "☀ Light Mode" if self.theme == "Dark" else "🌙 Dark Mode"))
+        tree = self.dataset_tree
+        for i, key in enumerate(("Dataset", "Freq. (GHz)")):
+            tree.headerItem().setText(i, tr(self, key))
+        for i in range(tree.topLevelItemCount()):
+            item = tree.topLevelItem(i)
+            for j in range(item.childCount()):
+                child = item.child(j)
+                key = child.data(0, QtCore.Qt.UserRole + 1)
+                if key:
+                    child.setText(0, tr(self, key))
+        self.trace_selector.translate_filters()
+        self.trace_table.update_selection_label()
+        for i, plot in enumerate(self.plots):
+            item = self.plot_list.item(i)
+            item.setSizeHint(QtCore.QSize(0, round(34*scale)))
+            self._plot_row_tips(self.plot_list.itemWidget(item), plot.name)
+        for widget in self.plot_widgets.values():
+            widget.apply_interface(scale)
+        if self.parentWidget() is not None:
+            from gui.guided_demo import GuidedDemo
+            demo = self.findChild(GuidedDemo)
+            if demo:
+                demo.update_step()
+                self.setWindowTitle(self.parentWidget().windowTitle() + " — " + tr(self, "Guided Tour"))
+
+    def _plot_row_tips(self, row, name):
+        for key, label, zh in (("Go", "Go to", "前往"), ("Clone", "Clone", "複製"), ("Delete", "Delete", "刪除")):
+            button = row.findChild(QtWidgets.QToolButton, f"plot{key}Button")
+            button.setToolTip(f"{zh}「{name}」" if chinese(self) else f'{label} "{name}"')
+
+    def _preview_scale(self, percent):
+        if self.ui_factor != percent / 100:
+            self.ui_factor = percent / 100
+            self._apply_theme(refresh_plots=False)
+            self.apply_interface()
+
+    def _apply_theme(self, *, refresh_plots=True) -> None:
         if self.theme == "Light":
-            self.setStyleSheet("""
+            css = """
             QMainWindow, QWidget { background:#f4f6f8; color:#202830; }
             QToolBar { background:#e8edf2; border-bottom:1px solid #b8c2cc; spacing:5px; padding:5px; }
             QToolBar QToolButton, QPushButton, QToolButton { background:#ffffff; border:1px solid #aeb8c2; border-radius:4px; padding:5px 8px; }
@@ -438,9 +510,9 @@ class MainWindow(QtWidgets.QMainWindow):
             QFrame#plotCard { background:#ffffff; border:1px solid #aeb8c2; border-radius:5px; }
             QFrame#plotCard[active="true"] { border:2px solid #008f86; }
             QStatusBar { background:#e8edf2; color:#44515c; }
-            """)
+            """
         else:
-            self.setStyleSheet("""
+            css = """
             QMainWindow, QWidget { background:#151b22; color:#d8e0e8; }
             QToolBar { background:#1c2530; border-bottom:1px solid #354250; spacing:5px; padding:5px; }
             QToolBar QToolButton, QPushButton, QToolButton { background:#263341; border:1px solid #3b4b5b; border-radius:4px; padding:5px 8px; }
@@ -455,7 +527,15 @@ class MainWindow(QtWidgets.QMainWindow):
             QFrame#plotCard { background:#19212a; border:1px solid #354452; border-radius:5px; }
             QFrame#plotCard[active="true"] { border:2px solid #00a79d; }
             QStatusBar { background:#10161d; color:#91a0ad; }
-            """)
+            """
+        if self.ui_factor != 1:
+            css = re.sub(r"(\d+)px", lambda m: f"{max(1, round(int(m[1])*self.ui_factor))}px", css)
+            base = QtWidgets.QApplication.font()
+            size = base.pointSizeF()
+            css += f"QWidget {{ font-size:{max(6, size*self.ui_factor):.2f}pt; }}"
+        self.setStyleSheet(css)
+        if not refresh_plots:
+            return
         for widget in self.plot_widgets.values():
             widget.apply_theme(self.theme)
             widget.refresh()
@@ -466,7 +546,7 @@ class MainWindow(QtWidgets.QMainWindow):
     def toggle_theme(self) -> None:
         self.theme = "Light" if self.theme == "Dark" else "Dark"
         self.settings.setValue("ui/theme", self.theme)
-        self.theme_action.setText("☀ Light Mode" if self.theme == "Dark" else "🌙 Dark Mode")
+        self.theme_action.setText(tr(self, "☀ Light Mode" if self.theme == "Dark" else "🌙 Dark Mode"))
         self._apply_theme()
 
     def toggle_plot_freeze(self, frozen: bool) -> None:
@@ -477,20 +557,21 @@ class MainWindow(QtWidgets.QMainWindow):
             for widget in self.plot_widgets.values():
                 widget.set_plot_width_frozen(True)
             self.freeze_action.setToolTip("Restore responsive plot sizing")
-            self.status.showMessage("Plot widths frozen", 2500)
+            self.status.showMessage(tr(self, "Plot widths frozen"), 2500)
         else:
             for widget in self.plot_widgets.values():
                 widget.set_plot_width_frozen(False)
             self._freeze_reference_width = None
             self.freeze_action.setToolTip("Lock all plot widths at their current sizes")
-            self.status.showMessage("Responsive plot sizing restored", 2500)
+            self.status.showMessage(tr(self, "Responsive plot sizing restored"), 2500)
         self.plot_layout.invalidate()
         self.plot_container.updateGeometry()
         self._update_freeze_action_appearance()
 
     def _update_freeze_action_appearance(self) -> None:
         locked = bool(self.freeze_action.isChecked())
-        self.freeze_action.setText("Lock" if locked else "UnLock")
+        self.freeze_action.setText(tr(self, "Lock" if locked else "UnLock"))
+        self.freeze_action.setToolTip(tr(self, "Restore responsive plot sizing" if locked else "Lock all plot widths at their current sizes"))
         self.freeze_action.setIcon(plot_lock_state_icon(locked, self.theme))
 
     def _scroll_main_plots(self, delta: int) -> None:
@@ -513,6 +594,7 @@ class MainWindow(QtWidgets.QMainWindow):
         }
         current_scale = load_ui_scale(self.settings)
         dialog = PlotSettingsDialog(self.png_settings, font_values, self, ui_scale=current_scale)
+        dialog.ui_scale.currentIndexChanged.connect(lambda: self._preview_scale(dialog.ui_scale.currentData()))
         if dialog.exec() == QtWidgets.QDialog.Accepted:
             self.png_settings.clear()
             self.png_settings.update(dialog.values())
@@ -529,16 +611,20 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.plot_widgets[plot.id].set_font_sizes(
                     fonts["legend"], fonts["title"], fonts["axis"], emit=False
                 )
-            self.status.showMessage("Plot rendering, font, and PNG settings saved", 3500)
             selected_scale = dialog.ui_scale.currentData()
-            if selected_scale != current_scale:
+            language = dialog.language.currentData()
+            if selected_scale != current_scale or language != self.ui_language:
+                language_changed = self.ui_language != language
+                self.ui_language = language
+                self.settings.setValue(LANGUAGE_KEY, language)
                 self.settings.setValue(UI_SCALE_KEY, selected_scale)
                 self.settings.sync()
-                QtWidgets.QMessageBox.information(
-                    self,
-                    "Restart required",
-                    f"UI scale was saved at {selected_scale}%. Close and reopen the application to apply it.",
-                )
+                if language_changed:
+                    self.apply_interface()
+            self.status.showMessage(tr(self, "Plot rendering, font, and PNG settings saved"), 3500)
+        else:
+            self._preview_scale(current_scale)
+        dialog.deleteLater()
 
     def show_guide(self) -> None:
         dialog = GuideDialog(self)
@@ -554,14 +640,16 @@ class MainWindow(QtWidgets.QMainWindow):
             # Give the demo its own settings so experiments stay in this window.
             directory = QtCore.QTemporaryDir()
             if not directory.isValid():
-                QtWidgets.QMessageBox.warning(self, "Guided tour", "Could not create the demo workspace.")
+                message(self, "warning", "Guided tour", "Could not create the demo workspace.")
                 return
             settings = QtCore.QSettings(directory.filePath("demo.ini"), QtCore.QSettings.IniFormat)
             settings.setValue("ui/theme", self.theme)
+            settings.setValue(LANGUAGE_KEY, self.ui_language)
+            settings.setValue(UI_SCALE_KEY, load_ui_scale(self.settings))
             demo = MainWindow(self, settings=settings)
             demo._guide_settings_directory = directory
             demo.setAttribute(QtCore.Qt.WA_DeleteOnClose)
-            demo.setWindowTitle(f"{self.windowTitle()} — Guided Tour")
+            demo.setWindowTitle(self.windowTitle() + " — " + tr(demo, "Guided Tour"))
             demo.addDockWidget(QtCore.Qt.BottomDockWidgetArea, GuidedDemo(demo))
             self._guide_demo_window = demo
             demo.destroyed.connect(self._clear_guided_tour)
@@ -588,10 +676,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self.open_touchstone_datasets()
 
     def _open_datasets(self, file_type: str, file_filter: str, loader_function) -> None:
-        paths, _ = QtWidgets.QFileDialog.getOpenFileNames(self, f"Import {file_type} datasets", "", file_filter)
+        paths, _ = QtWidgets.QFileDialog.getOpenFileNames(self, f"匯入 {file_type} 資料集" if chinese(self) else f"Import {file_type} datasets", "", file_filter)
         if not paths:
             return
-        self.status.showMessage(f"Loading {len(paths)} dataset(s)…")
+        self.status.showMessage(f"正在載入 {len(paths)} 個資料集…" if chinese(self) else f"Loading {len(paths)} dataset(s)…")
         loader = DatasetLoader(paths, loader_function)
         loader.signals.loaded.connect(self._dataset_loaded)
         loader.signals.failed.connect(self._dataset_failed)
@@ -621,8 +709,8 @@ class MainWindow(QtWidgets.QMainWindow):
         if not self._loader_refs:
             self._flush_imported_datasets()
 
-    def _dataset_failed(self, path: str, message: str) -> None:
-        QtWidgets.QMessageBox.critical(self, "Dataset load failed", f"{Path(path).name}\n\n{message}")
+    def _dataset_failed(self, path: str, error: str) -> None:
+        message(self, "critical", "Dataset load failed", f"{Path(path).name}\n\n{error}")
 
     def _loading_finished(self, loader: DatasetLoader) -> None:
         if loader in self._loader_refs:
@@ -630,7 +718,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if not self._loader_refs:
             imported = self._pending_imported_dataset_count
             self._flush_imported_datasets()
-            self.status.showMessage(f"Dataset loading finished — {imported} imported", 3000)
+            self.status.showMessage(f"載入完成，已匯入 {imported} 個資料集" if chinese(self) else f"Dataset loading finished — {imported} imported", 3000)
             self.import_progress.setVisible(False)
 
     def _flush_imported_datasets(self) -> None:
@@ -645,7 +733,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.import_progress.setRange(0, total)
         self.import_progress.setValue(current)
         self.import_progress.setFormat(f"{current}/{total}")
-        self.status.showMessage(f"Importing {filename} ({current}/{total})")
+        self.status.showMessage(f"正在匯入 {filename}（{current}/{total}）" if chinese(self) else f"Importing {filename} ({current}/{total})")
 
     def _refresh_datasets(self, refresh_trace_table: bool = True) -> None:
         tree = self.dataset_tree
@@ -686,7 +774,8 @@ class MainWindow(QtWidgets.QMainWindow):
                 ("Modal target Z0", modal_text),
             )
             for key, value in details:
-                child = QtWidgets.QTreeWidgetItem(top, [key, value])
+                child = QtWidgets.QTreeWidgetItem(top, [tr(self, key), value])
+                child.setData(0, QtCore.Qt.UserRole + 1, key)
                 child.setToolTip(1, value)
             tree.addTopLevelItem(top)
         tree.setColumnWidth(1, frequency_width + 16)
@@ -746,12 +835,13 @@ class MainWindow(QtWidgets.QMainWindow):
                 first_duplicate, QtWidgets.QAbstractItemView.ScrollHint.PositionAtCenter
             )
             self.status.showMessage(
+                f"找到 {len(duplicate_groups)} 組重複資料，已標示 {len(self.duplicate_dataset_ids)} 個資料集" if chinese(self) else
                 f"Found {len(duplicate_groups)} duplicate group(s), "
                 f"{len(self.duplicate_dataset_ids)} highlighted dataset(s)",
                 5000,
             )
         else:
-            self.status.showMessage("No duplicate imports found", 4000)
+            self.status.showMessage(tr(self, "No duplicate imports found"), 4000)
 
     def _apply_duplicate_dataset_highlights(self) -> None:
         if not hasattr(self, "dataset_tree"):
@@ -771,8 +861,8 @@ class MainWindow(QtWidgets.QMainWindow):
         if not self._selected_dataset():
             return
         menu = QtWidgets.QMenu(self)
-        menu.addAction("Edit selected port / reference impedance", self.edit_port_mapping)
-        menu.addAction("Remove selected datasets", self.remove_dataset)
+        menu.addAction(tr(self, "Edit selected port / reference impedance"), self.edit_port_mapping)
+        menu.addAction(tr(self, "Remove selected datasets"), self.remove_dataset)
         tree = self.sender() if isinstance(self.sender(), QtWidgets.QTreeWidget) else self.dataset_tree
         menu.exec(tree.viewport().mapToGlobal(position))
 
@@ -782,7 +872,7 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         signatures = {(item.network_type, item.nports) for item in selected}
         if len(signatures) != 1:
-            QtWidgets.QMessageBox.warning(self, "Mixed dataset types", "Batch editing requires datasets with the same capability and port count.")
+            message(self, "warning", "Mixed dataset types", "Batch editing requires datasets with the same capability and port count.")
             return
         dataset = selected[0]
         dialog = DatasetSettingsDialog(dataset, self)
@@ -806,7 +896,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self._refresh_datasets()
             self._refresh_all_plots()
             scope = f"{len(targets)} selected dataset(s)"
-            self.status.showMessage(f"Updated port / reference impedance for {scope}", 4000)
+            self.status.showMessage(f"已更新 {len(targets)} 個資料集的連接埠與參考阻抗" if chinese(self) else f"Updated port / reference impedance for {scope}", 4000)
 
     def remove_dataset(self) -> None:
         selected = self._selected_datasets()
@@ -814,8 +904,8 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         names = "\n".join(f"• {item.name}" for item in selected[:8])
         if len(selected) > 8:
-            names += f"\n… and {len(selected) - 8} more"
-        if QtWidgets.QMessageBox.question(self, "Remove datasets", f"Remove {len(selected)} dataset(s) and their traces?\n\n{names}") != QtWidgets.QMessageBox.Yes:
+            names += f"\n…另有 {len(selected)-8} 個資料集" if chinese(self) else f"\n… and {len(selected) - 8} more"
+        if message(self, "question", "Remove datasets", f"移除 {len(selected)} 個資料集及其曲線？\n\n{names}" if chinese(self) else f"Remove {len(selected)} dataset(s) and their traces?\n\n{names}") != QtWidgets.QMessageBox.Yes:
             return
         ids = {item.id for item in selected}
         for dataset_id in ids:
@@ -843,6 +933,9 @@ class MainWindow(QtWidgets.QMainWindow):
         widget.delete_requested.connect(self.delete_plot)
         self.plot_widgets[config.id] = widget
         self.plot_layout.insertWidget(self.plot_layout.count() - 1, widget)
+        if chinese(self):
+            translate_controls(widget)
+        widget.apply_interface(self.ui_factor)
         self._refresh_plot_list()
         self.set_active_plot(config.id)
         if self.plots_frozen:
@@ -860,26 +953,26 @@ class MainWindow(QtWidgets.QMainWindow):
         if not plot_id:
             return
         if len(self.plots) <= 1:
-            QtWidgets.QMessageBox.information(self, "Cannot delete plot", "At least one plot must remain in the workspace.")
+            message(self, "information", "Cannot delete plot", "At least one plot must remain in the workspace.")
             return
         index = next((i for i, plot in enumerate(self.plots) if plot.id == plot_id), -1)
         if index < 0:
             return
         plot = self.plots[index]
         trace_text = f"This plot contains {len(plot.traces)} trace(s)." if plot.traces else "This plot contains no traces."
-        answer = QtWidgets.QMessageBox.question(
-            self,
+        answer = message(
+            self, "question",
             "Delete plot",
-            f'Delete "{plot.name}"?\n\n{trace_text}',
+            f"確定要刪除「{plot.name}」嗎？\n\n此圖表有 {len(plot.traces)} 條曲線。" if chinese(self) else f'Delete "{plot.name}"?\n\n{trace_text}',
             QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.Cancel,
             QtWidgets.QMessageBox.Cancel,
         )
         if answer != QtWidgets.QMessageBox.Yes:
             return
-        second = QtWidgets.QMessageBox.question(
-            self,
+        second = message(
+            self, "question",
             "Confirm delete plot",
-            f'Permanently remove "{plot.name}" together with its traces, markers, and display settings?',
+            f"確定永久刪除「{plot.name}」以及所有曲線、標記和顯示設定嗎？" if chinese(self) else f'Permanently remove "{plot.name}" together with its traces, markers, and display settings?',
             QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.Cancel,
             QtWidgets.QMessageBox.Cancel,
         )
@@ -903,12 +996,12 @@ class MainWindow(QtWidgets.QMainWindow):
             for item in self.plots
         )
         if duplicate:
-            QtWidgets.QMessageBox.warning(self, "Duplicate plot name", f'A plot named "{requested_name}" already exists.')
+            message(self, "warning", "Duplicate plot name", f"已有名為「{requested_name}」的圖表。" if chinese(self) else f'A plot named "{requested_name}" already exists.')
             widget.set_name(plot.name)
             return
         widget.set_name(requested_name)
         self._refresh_plot_list()
-        self.status.showMessage(f'Renamed plot to "{requested_name}"', 3000)
+        self.status.showMessage(f"圖表已重新命名為「{requested_name}」" if chinese(self) else f'Renamed plot to "{requested_name}"', 3000)
 
     def _refresh_plot_list(self) -> None:
         self.plot_list.blockSignals(True)
@@ -916,7 +1009,7 @@ class MainWindow(QtWidgets.QMainWindow):
         for plot in self.plots:
             item = QtWidgets.QListWidgetItem()
             item.setData(QtCore.Qt.UserRole, plot.id)
-            item.setSizeHint(QtCore.QSize(0, 34))
+            item.setSizeHint(QtCore.QSize(0, round(34*self.ui_factor)))
             self.plot_list.addItem(item)
             row_widget = QtWidgets.QWidget()
             row_widget.setObjectName("plotListRow")
@@ -927,25 +1020,26 @@ class MainWindow(QtWidgets.QMainWindow):
             row_layout.setContentsMargins(4, 2, 4, 2)
             row_layout.setSpacing(4)
             label = QtWidgets.QLabel(plot.name)
+            label.setProperty("userLabel", True)
             label.setToolTip(plot.name)
             label.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
             row_layout.addWidget(label, 1)
             go_button = QtWidgets.QToolButton(text="Go")
             go_button.setObjectName("plotGoButton")
-            go_button.setToolTip(f'Go to "{plot.name}"')
             go_button.clicked.connect(lambda _checked=False, plot_id=plot.id: self.go_to_plot(plot_id))
             clone_button = QtWidgets.QToolButton(text="Clone")
             clone_button.setObjectName("plotCloneButton")
-            clone_button.setToolTip(f'Clone "{plot.name}"')
             clone_button.clicked.connect(lambda _checked=False, plot_id=plot.id: self.clone_plot(plot_id))
             delete_button = QtWidgets.QToolButton(text="×")
             delete_button.setObjectName("plotDeleteButton")
-            delete_button.setToolTip(f'Delete "{plot.name}"')
             delete_button.clicked.connect(lambda _checked=False, plot_id=plot.id: self.delete_plot(plot_id))
             for button in (go_button, clone_button, delete_button):
                 button.setAutoRaise(False)
                 row_layout.addWidget(button)
             self.plot_list.setItemWidget(item, row_widget)
+            self._plot_row_tips(row_widget, plot.name)
+            if chinese(self):
+                translate_controls(row_widget)
         self.plot_list.blockSignals(False)
         self._sync_plot_list_selection()
 
@@ -972,10 +1066,10 @@ class MainWindow(QtWidgets.QMainWindow):
         source = next((plot for plot in self.plots if plot.id == plot_id), None)
         if source is None:
             return
-        answer = QtWidgets.QMessageBox.question(
-            self,
+        answer = message(
+            self, "question",
             "Clone plot",
-            f'Clone "{source.name}" with its traces, markers, ranges, and Legend settings?',
+            f"複製「{source.name}」及其曲線、標記、範圍和圖例設定？" if chinese(self) else f'Clone "{source.name}" with its traces, markers, ranges, and Legend settings?',
             QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.Cancel,
             QtWidgets.QMessageBox.Cancel,
         )
@@ -995,7 +1089,7 @@ class MainWindow(QtWidgets.QMainWindow):
             marker.id = uuid4().hex
         self.add_plot(clone)
         self.go_to_plot(clone.id)
-        self.status.showMessage(f'Cloned "{source.name}" as "{clone.name}"', 3500)
+        self.status.showMessage(f"已將「{source.name}」複製為「{clone.name}」" if chinese(self) else f'Cloned "{source.name}" as "{clone.name}"', 3500)
 
     def _plot_selected(self, row: int) -> None:
         if row >= 0:
@@ -1009,7 +1103,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._sync_plot_list_selection()
         plot = self.active_plot()
         if plot:
-            self.status.showMessage(f"Active plot: {plot.name}", 4000)
+            self.status.showMessage(f"目前圖表：{plot.name}" if chinese(self) else f"Active plot: {plot.name}", 4000)
 
     def active_plot(self) -> PlotConfig | None:
         return next((plot for plot in self.plots if plot.id == self.active_plot_id), None)
@@ -1025,7 +1119,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if show_progress:
             self.import_progress.setRange(0, 100)
             self.import_progress.setValue(0)
-            self.import_progress.setFormat("Adding traces… %p%")
+            self.import_progress.setFormat(tr(self, "Adding traces… %p%"))
             self.import_progress.setVisible(True)
             QtWidgets.QApplication.processEvents(QtCore.QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
         existing = {(trace.dataset_id, trace.parameter) for trace in plot.traces}
@@ -1045,29 +1139,29 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.import_progress.setValue(int(request_index / total * 35))
                 QtWidgets.QApplication.processEvents(QtCore.QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
         if not added:
-            self.status.showMessage("Selected trace(s) already exist in active plot", 2500)
+            self.status.showMessage(tr(self, "Selected trace(s) already exist in active plot"), 2500)
             if show_progress:
                 self.import_progress.setVisible(False)
             return
         if show_progress:
             self.import_progress.setValue(40)
-            self.import_progress.setFormat("Rendering plot… %p%")
-            self.status.showMessage(f"Rendering {added} new trace(s)…")
+            self.import_progress.setFormat(tr(self, "Rendering plot… %p%"))
+            self.status.showMessage(f"正在繪製 {added} 條新曲線…" if chinese(self) else f"Rendering {added} new trace(s)…")
             QtWidgets.QApplication.processEvents(QtCore.QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
         self._active_plot_changed()
         if show_progress:
             self.import_progress.setValue(100)
-            self.import_progress.setFormat("Add Trace complete")
+            self.import_progress.setFormat(tr(self, "Add Trace complete"))
             QtWidgets.QApplication.processEvents(QtCore.QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
             QtCore.QTimer.singleShot(600, self._finish_add_trace_progress)
-        self.status.showMessage(f"Added {added} trace(s) to {plot.name}", 3500)
+        self.status.showMessage(f"已將 {added} 條曲線加入 {plot.name}" if chinese(self) else f"Added {added} trace(s) to {plot.name}", 3500)
 
     def _finish_add_trace_progress(self) -> None:
         if not self._loader_refs:
             self.import_progress.setVisible(False)
 
     def _plot_refresh_progress(self, completed: int, total: int) -> None:
-        if self.import_progress.isHidden() or not self.import_progress.format().startswith("Rendering plot"):
+        if self.import_progress.isHidden() or not self.import_progress.format().startswith(tr(self, "Rendering plot")):
             return
         fraction = completed / max(1, total)
         self.import_progress.setValue(40 + min(59, int(fraction * 59)))
@@ -1084,10 +1178,10 @@ class MainWindow(QtWidgets.QMainWindow):
         valid = sorted({index for index in indices if plot and 0 <= index < len(plot.traces)}, reverse=True)
         if not plot or not valid:
             return
-        answer = QtWidgets.QMessageBox.question(
-            self,
+        answer = message(
+            self, "question",
             "Delete selected traces",
-            f'Delete {len(valid)} selected trace(s) from "{plot.name}"?',
+            f"確定從「{plot.name}」刪除 {len(valid)} 條所選曲線嗎？" if chinese(self) else f'Delete {len(valid)} selected trace(s) from "{plot.name}"?',
             QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.Cancel,
             QtWidgets.QMessageBox.Cancel,
         )
@@ -1096,7 +1190,7 @@ class MainWindow(QtWidgets.QMainWindow):
         for index in valid:
             plot.traces.pop(index)
         self._active_plot_changed()
-        self.status.showMessage(f"Deleted {len(valid)} traces from {plot.name}", 4000)
+        self.status.showMessage(f"已從 {plot.name} 刪除 {len(valid)} 條曲線" if chinese(self) else f"Deleted {len(valid)} traces from {plot.name}", 4000)
 
     def remove_all_traces(self) -> None:
         plot = self.active_plot()
@@ -1105,7 +1199,7 @@ class MainWindow(QtWidgets.QMainWindow):
         count = len(plot.traces)
         plot.traces.clear()
         self._active_plot_changed()
-        self.status.showMessage(f"Deleted all {count} traces from {plot.name}", 4000)
+        self.status.showMessage(f"已從 {plot.name} 刪除全部 {count} 條曲線" if chinese(self) else f"Deleted all {count} traces from {plot.name}", 4000)
 
     def _active_plot_changed(self) -> None:
         plot = self.active_plot()
@@ -1137,9 +1231,10 @@ class MainWindow(QtWidgets.QMainWindow):
         if plot and valid:
             trace = plot.traces[valid[0]]
             dataset = self.datasets.get(trace.dataset_id)
-            dataset_name = dataset.name if dataset else "Missing dataset"
-            detail = f"{dataset_name} — {trace.parameter}" if len(valid) == 1 else f"{len(valid)} traces"
-            self.status.showMessage(f"Found: {detail}", 5000)
+            dataset_name = dataset.name if dataset else tr(self, "Missing dataset")
+            detail = f"{dataset_name} — {trace.parameter}" if len(valid) == 1 else (
+                f"{len(valid)} 條曲線" if chinese(self) else f"{len(valid)} traces")
+            self.status.showMessage(f"已定位：{detail}" if chinese(self) else f"Found: {detail}", 5000)
 
     def _refresh_all_plots(self) -> None:
         for widget in self.plot_widgets.values():
@@ -1154,9 +1249,9 @@ class MainWindow(QtWidgets.QMainWindow):
     def export_active_csv(self) -> None:
         plot = self.active_plot()
         if not plot or not plot.traces:
-            QtWidgets.QMessageBox.information(self, "Export", "The active plot has no traces.")
+            message(self, "information", "Export", "The active plot has no traces.")
             return
-        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Export trace data", f"{plot.name}.csv", "CSV (*.csv)")
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, tr(self, "Export trace data"), f"{plot.name}.csv", "CSV (*.csv)")
         if not path:
             return
         # Datasets may use different frequency grids: export long-form rows.
@@ -1171,10 +1266,10 @@ class MainWindow(QtWidgets.QMainWindow):
                 displayed = format_trace(values, dataset.frequency_hz, plot.display_format)
                 for frequency, value, shown in zip(dataset.frequency_hz, values, displayed):
                     writer.writerow([dataset.name, trace.parameter, frequency, value.real, value.imag, plot.display_format, shown])
-        self.status.showMessage(f"Exported {Path(path).name}", 5000)
+        self.status.showMessage(f"已匯出 {Path(path).name}" if chinese(self) else f"Exported {Path(path).name}", 5000)
 
     def save_workspace_dialog(self) -> None:
-        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save workspace", "cphy_workspace.json", "JSON (*.json)")
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, tr(self, "Save workspace"), "cphy_workspace.json", "JSON (*.json)")
         if not path:
             return
         datasets = [
@@ -1190,11 +1285,12 @@ class MainWindow(QtWidgets.QMainWindow):
             }
             for d in self.datasets.values()
         ]
-        save_workspace(path, datasets, [plot.to_dict() for plot in self.plots])
-        self.status.showMessage(f"Saved workspace {Path(path).name}", 5000)
+        save_workspace(path, datasets, [plot.to_dict() for plot in self.plots],
+                       self.trace_selector.dataset_groups)
+        self.status.showMessage(f"已儲存工作區 {Path(path).name}" if chinese(self) else f"Saved workspace {Path(path).name}", 5000)
 
     def load_workspace_dialog(self) -> None:
-        path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Load workspace", "", "JSON (*.json)")
+        path, _ = QtWidgets.QFileDialog.getOpenFileName(self, tr(self, "Load workspace"), "", "JSON (*.json)")
         if not path:
             return
         try:
@@ -1203,9 +1299,9 @@ class MainWindow(QtWidgets.QMainWindow):
             for item in payload["datasets"]:
                 dataset_path = Path(item["path"])
                 if not dataset_path.exists():
-                    answer = QtWidgets.QMessageBox.question(self, "Missing dataset", f"{dataset_path}\n\nLocate this file now?")
+                    answer = message(self, "question", "Missing dataset", f"{dataset_path}\n\n要重新指定檔案位置嗎？" if chinese(self) else f"{dataset_path}\n\nLocate this file now?")
                     if answer == QtWidgets.QMessageBox.Yes:
-                        replacement, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Locate dataset", "", "Touchstone (*.s*p);;All files (*)")
+                        replacement, _ = QtWidgets.QFileDialog.getOpenFileName(self, tr(self, "Locate dataset"), "", "Touchstone (*.s*p);;All files (*)")
                         if replacement:
                             dataset_path = Path(replacement)
                     if not dataset_path.exists():
@@ -1231,6 +1327,7 @@ class MainWindow(QtWidgets.QMainWindow):
             for widget in self.plot_widgets.values():
                 widget.deleteLater()
             self.datasets = new_datasets
+            self.trace_selector.dataset_groups = payload.get("dataset_groups", {})
             self.duplicate_dataset_ids.clear()
             self.plots.clear()
             self.plot_widgets.clear()
@@ -1241,6 +1338,6 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.add_plot()
             self._refresh_datasets()
             self._refresh_all_plots()
-            self.status.showMessage(f"Loaded workspace {Path(path).name}", 5000)
+            self.status.showMessage(f"已載入工作區 {Path(path).name}" if chinese(self) else f"Loaded workspace {Path(path).name}", 5000)
         except Exception as exc:
-            QtWidgets.QMessageBox.critical(self, "Workspace error", str(exc))
+            message(self, "critical", "Workspace error", str(exc))

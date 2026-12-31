@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from PySide6 import QtCore, QtWidgets
+from ui_text import EN, ZH, chinese, options, translate_controls
 
 
 DEFAULT_PNG_SETTINGS = {
@@ -62,7 +63,7 @@ class PlotSettingsDialog(QtWidgets.QDialog):
         self.title_font.setValue(int(font_values["title"]))
         self.axis_font.setValue(int(font_values["axis"]))
         self.legend_below_alignment = QtWidgets.QComboBox()
-        self.legend_below_alignment.addItems(LEGEND_BELOW_ALIGNMENTS)
+        options(self.legend_below_alignment, LEGEND_BELOW_ALIGNMENTS)
         self.legend_below_alignment.setCurrentText(
             font_values.get("legend_below_alignment", "Center")
         )
@@ -76,7 +77,7 @@ class PlotSettingsDialog(QtWidgets.QDialog):
         font_group = QtWidgets.QGroupBox("Active Plot Font Size")
         font_group.setLayout(font_form)
         self.curve_render_quality = QtWidgets.QComboBox()
-        self.curve_render_quality.addItems(CURVE_RENDER_QUALITIES)
+        options(self.curve_render_quality, CURVE_RENDER_QUALITIES)
         self.curve_render_quality.setCurrentText(
             values.get("curve_render_quality", "Auto (Recommended)")
         )
@@ -85,8 +86,14 @@ class PlotSettingsDialog(QtWidgets.QDialog):
         for scale in UI_SCALE_OPTIONS:
             self.ui_scale.addItem(f"{scale}%", scale)
         self.ui_scale.setCurrentIndex(self.ui_scale.findData(ui_scale))
-        self.ui_scale.setToolTip("Scale the whole application. Restart to apply.")
-        rendering_form.addRow("UI scale (after restart)", self.ui_scale)
+        general = QtWidgets.QGroupBox("General")
+        general_form = QtWidgets.QFormLayout(general)
+        self.language = QtWidgets.QComboBox()
+        self.language.addItem("English", EN)
+        self.language.addItem("繁體中文", ZH)
+        self.language.setCurrentIndex(int(chinese(self)))
+        general_form.addRow("Language / 語言", self.language)
+        general_form.addRow("UI scale", self.ui_scale)
         rendering_form.addRow("Curve rendering quality", self.curve_render_quality)
         rendering_note = QtWidgets.QLabel(
             "Auto smooths idle curves and temporarily favors performance while navigating large plots. "
@@ -97,14 +104,14 @@ class PlotSettingsDialog(QtWidgets.QDialog):
         rendering_group = QtWidgets.QGroupBox("On-screen Rendering")
         rendering_group.setLayout(rendering_form)
         self.theme = QtWidgets.QComboBox()
-        self.theme.addItems(("Current GUI", "Light", "Dark"))
+        options(self.theme, ("Current GUI", "Light", "Dark"))
         self.theme.setCurrentText(values["theme"])
         self.include_markers = QtWidgets.QCheckBox("Include marker lines and labels")
         self.include_markers.setChecked(values["include_markers"])
         self.include_marker_info = QtWidgets.QCheckBox("Include marker information panel")
         self.include_marker_info.setChecked(values["include_marker_info"])
         self.size_mode = QtWidgets.QComboBox()
-        self.size_mode.addItems(("Current GUI ratio", "Preset size", "Custom size"))
+        options(self.size_mode, ("Current GUI ratio", "Preset size", "Custom size"))
         self.size_mode.setCurrentText(values["size_mode"])
         self.preset = QtWidgets.QComboBox()
         self.preset.addItems(("1200 × 675", "1600 × 900", "1920 × 1080", "2560 × 1440"))
@@ -134,30 +141,41 @@ class PlotSettingsDialog(QtWidgets.QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout = QtWidgets.QVBoxLayout(self)
-        layout.addWidget(font_group)
-        layout.addWidget(rendering_group)
-        layout.addLayout(form)
-        layout.addWidget(note)
+        layout.addWidget(general)
+        scroll = QtWidgets.QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        panel = QtWidgets.QWidget()
+        content = QtWidgets.QVBoxLayout(panel)
+        content.setContentsMargins(0, 0, 0, 0)
+        content.addWidget(font_group)
+        content.addWidget(rendering_group)
+        content.addLayout(form)
+        content.addWidget(note)
+        scroll.setWidget(panel)
+        layout.addWidget(scroll)
         layout.addWidget(buttons)
+        translate_controls(self)
+        self.resize(550, min(820, self.screen().availableGeometry().height()-80))
         self.size_mode.currentTextChanged.connect(self._update_enabled)
         self._update_enabled()
 
     def _update_enabled(self) -> None:
-        self.preset.setEnabled(self.size_mode.currentText() == "Preset size")
-        custom = self.size_mode.currentText() == "Custom size"
+        self.preset.setEnabled(self.size_mode.currentData() == "Preset size")
+        custom = self.size_mode.currentData() == "Custom size"
         self.width.setEnabled(custom)
         self.height.setEnabled(custom)
 
     def values(self) -> dict:
         return {
-            "theme": self.theme.currentText(),
+            "theme": self.theme.currentData(),
             "include_markers": self.include_markers.isChecked(),
             "include_marker_info": self.include_marker_info.isChecked(),
-            "size_mode": self.size_mode.currentText(),
+            "size_mode": self.size_mode.currentData(),
             "preset_size": self.preset.currentText(),
             "width": self.width.value(),
             "height": self.height.value(),
-            "curve_render_quality": self.curve_render_quality.currentText(),
+            "curve_render_quality": self.curve_render_quality.currentData(),
         }
 
     def plot_font_values(self) -> dict:
@@ -165,7 +183,7 @@ class PlotSettingsDialog(QtWidgets.QDialog):
             "legend": self.legend_font.value(),
             "title": self.title_font.value(),
             "axis": self.axis_font.value(),
-            "legend_below_alignment": self.legend_below_alignment.currentText(),
+            "legend_below_alignment": self.legend_below_alignment.currentData(),
             "apply_to_all": self.apply_fonts_to_all.isChecked(),
         }
 
@@ -186,6 +204,7 @@ class GuideDialog(QtWidgets.QDialog):
             <li>Use <b>Import SNP</b> to select one or more .sNp Touchstone files, including mixed port counts. Import progress appears in the status bar.</li>
             <li>In <b>Datasets</b>, verify or batch-edit port mapping and reference impedance. <b>Highlight duplicate imports</b> marks every repeated full-path + processing-settings group in yellow without selecting or deleting anything; run it again to recalculate, then remove entries manually if desired. S1P/S2P/S3P/S5P and other port counts provide SE; S4P additionally provides DIFF (dm/cm), and S6P additionally provides C-PHY.</li>
             <li>In <b>Add Trace</b>, choose a capability-labeled dataset and trace type, then filter parameters with ordinary text, <code>*</code> wildcards, <code>/</code> OR, or whitespace AND. ALL-DIFF / ALL-C-PHY and same-port-count ALL-SnP · SE groups appear when multiple matching datasets are loaded.</li>
+            <li>Click <b>multiple</b> to check datasets or select rows with Ctrl and Shift. Click Filename to reverse natural sorting. Select Visible replaces the selection with the search results. Save As names a group. Update replaces its members and Delete removes only the group. Click OK to apply changes or Cancel to discard them. Pick saved groups directly in Dataset and save your workspace to keep them across sessions.</li>
             <li>Select one or more parameters and add them to the active plot. Use <b>Add Plot</b> for another independent graph. Every Plot keeps a readable minimum card height; multiple plots extend the page vertically and use the main scrollbar instead of compressing their graphs. In <b>Plot / Traces</b>, each plot row provides <b>Go</b>, <b>Clone</b>, and <b>×</b>: Go activates and scrolls to it, Clone copies the complete plot after one confirmation, and × deletes it after two confirmations.</li>
             <li>Set display format, X/Y limits and steps. Apply accepts either endpoint order; Autoscale preserves the typed fields and ignores manual steps.</li>
             <li>Add markers, move or enter their GHz position, and hide/show/delete marker lines or the Marker Info panel. Legend can be shown, hidden and dragged within the graph.</li>
@@ -222,10 +241,42 @@ class GuideDialog(QtWidgets.QDialog):
             ("3. Details", """<h2>Conventions</h2><p>S<sub>ij</sub> is response/output i due to stimulus/input j.</p><p>S4P DIFF nominal: Zdiff=2×SE, Zcommon=SE÷2. S6P C-PHY nominal: X=2×SE, Y=1.5×SE, CM=SE÷3.</p><p>The normalized DIFF/C-PHY transforms already imply these nominal modal references, so nominal results use the direct expanded equations without a second renormalization. Custom values apply an explicit post-transform target Z0.</p><p>SE traces are taken after port mapping and Common SE Z0 normalization. DIFF and C-PHY matrices are calculated lazily only when a corresponding trace is first used.</p>"""),
             ("4. Revision History", """<h2>v1.1</h2><ul><li>Unified Import SNP workflow for arbitrary Touchstone port counts; SE is always available, S4P adds DIFF (dm/cm), and S6P adds C-PHY</li><li>Duplicate-import finder highlights repeated full-path + processing-settings groups without selecting or deleting data</li><li>Readable fixed minimum plot-card height with vertical scrolling instead of compressing multiple plots</li><li>Report/Analysis Legend editing, visibility synchronization, theme-aware Highlight retention, and cleaner capture/export controls</li><li>Marker Information expands outward, starts collapsed, follows Legend visibility/report names, and keeps frozen plot controls fixed</li><li>Clear Lock/UnLock state icons, streamlined toolbar and per-plot controls, Clone-prefixed plot names, and safer confirmations</li><li>Large-dataset responsiveness, lazy modal transforms, rendering-quality choices, and active-plot-only wheel zoom</li></ul><h2>v1.0</h2><ul><li>Initial C-PHY/DIFF/SE viewer and analyzer release</li><li>Configurable port mapping and power-wave reference impedance</li><li>Multiple plots, ranges/steps, Autoscale, FIT, Legend, Markers, Copy, PNG/CSV export, workspace save/load, and Light/Dark themes</li><li>Ctrl curve selection with synchronized Legend, Marker, and Trace-table highlighting</li></ul>"""),
         )
+        if chinese(self):
+            pages = (
+                ("1. C-PHY 旋轉模式", """<h2>C-PHY 1R / 2R / 3R</h2>
+                <p>向量依 A、B、C 排列。預設第 1 端為埠 1/2/3，第 2 端為埠 4/5/6。</p>
+                <p>1R　X ∝ [1,0,-1]　Y ∝ [-1,2,-1]</p>
+                <p>2R　X ∝ [-1,1,0]　Y ∝ [-1,-1,2]</p>
+                <p>3R　X ∝ [0,-1,1]　Y ∝ [2,-1,-1]</p>
+                <p>CM ∝ [1,1,1]。X、Y、CM 功率波向量分別除以 √2、√6、√3，兩端使用相同基底。Sxy21_1R 表示第 1 端輸入 Y，第 2 端輸出 X。比對相位前請確認極性。</p>"""),
+                ("2. 使用方式", """<h2>開始分析</h2>
+                <ol><li>按「匯入 SNP」選取檔案。所有埠數皆可用 SE，S4P 可選 DIFF，S6P 可選 C-PHY。</li>
+                <li>在「資料集」編輯連接埠與阻抗。重複匯入可標示，不會自動刪除。</li>
+                <li>「新增曲線」按「多選」後可勾選資料集，或用 Ctrl 切換、Shift 選取範圍。按「檔名」切換自然排序。搜尋支援 * 萬用字元、/ 聯集及空格交集。「選取可見項目」會以搜尋結果取代目前選取。</li>
+                <li>按「另存群組」命名，按「確定」後即可在資料集下拉選單使用。可更新成員、重新命名或刪除群組。刪除群組會保留原始資料集。取消會放棄本次群組變更。儲存工作區可保留群組供下次使用。</li>
+                <li>在「圖表／曲線」批次調整顯示、顏色或線型。按「前往」跳到圖表，複製圖表會保留標記與設定。</li>
+                <li>「圖表設定」可切換語言、介面比例、繪製品質、字體和 PNG 選項。按確定立即套用。</li>
+                <li>「複製到剪貼簿」及匯出 PNG 共用設定。Export Excel 整合所有圖表，預設略過隱藏曲線，範圍外留白。CSV 保留目前圖表的原始頻率。工作區記錄檔案位置，請保留原始檔。</li></ol>"""),
+                ("3. 操作細節", """<h2>圖表與滑鼠</h2>
+                <p>在目前圖表內滾輪縮放，Shift＋左鍵拖曳平移，FIT 回到互動前的範圍。自動縮放會保留手動輸入，暫時忽略間距。「鎖定」固定圖表寬度。</p>
+                <p>按住 Ctrl 移動可預覽曲線，Ctrl＋左鍵選取或取消多條曲線。右鍵可定位所選曲線或清除高亮。</p>
+                <p>拖曳圖例可移動。分析模式點線段可隱藏或還原曲線。R 編輯報告圖例，A 回分析模式。報告模式只列可見曲線。</p>
+                <p>新增標記後展開「標記資訊」，可拖曳標記或輸入 GHz，讀值取最近的原始頻率點。隱藏曲線不列讀值。</p>
+                <h2>阻抗</h2><p>每個實體埠只可用一次。C-PHY 的 X、Y、CM 標稱阻抗分別為 SE 的 2 倍、1.5 倍及 1/3。DIFF 的 DM、CM 分別為 2 倍和 1/2。P+、P− 順序決定差模極性。</p>"""),
+                ("4. 版本紀錄", """<h2>目前版本</h2><p>繁體中文與英文切換，介面縮放即時套用。</p>
+                <h3>v1.5</h3><p>新增繁體中文介面、即時縮放及可隨工作區儲存的資料集群組。多選支援檔名自然排序與搜尋。Excel 支援跨圖匯出、Summary、頻率預覽及複數線性插值。</p>
+                <h3>v1.4</h3><p>改善虛線與點線辨識度，保留圖表清單捲動位置。</p>
+                <h3>v1.3</h3><p>互動教學、多選資料集、圖例捲動與複製功能。</p>
+                <h3>v1.2</h3><p>介面縮放、報告圖例尺寸及應用程式圖示。</p>
+                <h3>v1.1</h3><p>匯入多種 SNP、重複資料標示、報告圖例、標記與效能改善。</p>
+                <h3>v1.0</h3><p>支援 C-PHY、DIFF、SE、多圖比較、工作區與深淺色模式。</p>"""),
+            )
         for title, html in pages:
             if title == "4. Revision History":
                 html = (
+                    "<p>Choose English or 繁體中文 and adjust UI scale in Plot Settings. Click OK to apply immediately.</p>"
                     "<h2>v1.5</h2><ul>"
+                    "<li>English and Traditional Chinese interface, live scaling, saved dataset groups, natural filename sorting and wildcard search.</li>"
                     "<li>Export Excel combines all plots in one workbook, with a linked Summary and one sheet per parameter and display format.</li>"
                     "<li>Preview dataset coverage and set a common MHz grid by Step or Points. Complex linear interpolation runs before display conversion.</li>"
                     "<li>Improved contrast for tables and controls in both themes.</li></ul>"
@@ -256,3 +307,4 @@ class GuideDialog(QtWidgets.QDialog):
         layout = QtWidgets.QVBoxLayout(self)
         layout.addWidget(tabs)
         layout.addWidget(close)
+        translate_controls(self)

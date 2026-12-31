@@ -6,6 +6,10 @@ Windows desktop viewer for single-ended Touchstone data, C-PHY modal analysis (S
 
 ## What's new in v1.5 · 本次更新
 
+**Updated v1.5 build** adds Traditional Chinese, live interface scaling, filename sorting and named dataset groups. Download the EXE again to update an earlier v1.5 installation.
+
+**v1.5 更新版** 新增繁體中文、介面即時縮放、檔名自然排序與資料集群組。已使用舊版 v1.5 的使用者請重新下載執行檔。
+
 **Export Excel** combines all plots into one workbook. Review the source sweeps, choose a shared MHz range, and specify Step or Points. Summary links to each parameter and display format. The preview tables and controls now have higher contrast in both themes.
 
 **Export Excel** 可將所有圖表合併至同一份活頁簿。先預覽原始掃頻範圍，再以間距或點數設定共用的 MHz 頻率軸。點擊 Summary 中的連結即可跳到各參數與顯示格式的分頁。深色與淺色模式的預覽表格及控制項也已改善對比。
@@ -41,7 +45,8 @@ Open **Guide → Start guided tour** to practice in a separate viewer window wit
 1. Click **Import SNP** to load one or more `.sNp` Touchstone files. Every port count supports SE; S4P also supports DIFF (dm/cm), while S6P also supports C-PHY. Multi-file import shows progress in the status bar.
 2. Open the **Add Trace** tab.
 3. Dataset entries are labeled `[S6P · C-PHY]` or `[S4P · DIFF]`. Select the applicable modal or SE trace type, then filter or search the parameters.
-   Use **multiple** next to **Dataset** to choose a subset. `Ctrl`-click toggles individual datasets and `Shift`-click selects a range. Mixed dataset types offer the SE parameters shared by the selection.
+   Use **multiple** next to **Dataset** to choose a subset. Toggle checkboxes, use `Ctrl`-click or `Shift`-click, or filter filenames with `*` and click **Select Visible** to replace the selection with the matches. Click **Filename** to reverse natural sorting. Mixed dataset types offer the SE parameters shared by the selection.
+   Use **Save As** to name a group. **Update** replaces its members, **Rename** changes its name and **Delete** removes only the group. Confirm with **OK** to make groups available in the Dataset dropdown. **Cancel** discards pending changes. **Save Workspace** preserves groups across sessions. Removing the last member removes the empty group.
 4. Select parameters and click **Add selected trace(s)**.
 5. Add more plots with **Add Plot**. Each plot has its own display format and ranges and retains a readable minimum height; multiple plots use the main vertical scrollbar instead of being compressed. In **Plot / Traces**, use **Go** to activate/scroll to a plot, **Clone** to copy all of its settings, traces and markers after one confirmation (named `Clone-<original name>`), or **×** to delete it after two confirmations.
 6. Use **Plot / Traces** to change visibility, color, line style, or remove traces.
@@ -54,7 +59,9 @@ Open **Guide → Start guided tour** to practice in a separate viewer window wit
 
 PNG export and the per-plot Copy button always render with high-quality antialiasing, regardless of the on-screen mode.
 
-**Plot Settings → UI scale** scales the entire interface at 70%, 80%, 90%, or 100% (default). After saving a different scale, close and reopen the application to apply it.
+**Plot Settings → Language / 語言** switches the interface between English (default) and 繁體中文 when you click OK. Engineering notation, chart axes, user labels and the entire Excel export workflow retain their original text.
+
+**Plot Settings → UI scale** previews 70%, 80%, 90%, or 100% (default) immediately. Click OK to save your preferences or Cancel to restore the previous scale. Neither setting requires a restart.
 
 Adding a Marker leaves the Marker Information panel collapsed by default. Use **▼ Marker Info** in the toolbar above the capture area to open it, then **▲** in the panel header to hide it. It expands the plot card outward to the right, preserving the graph width and using the main horizontal scrollbar for the added area. The toolbar control is outside copied/exported plot pixels. Each plot stores its own expanded state and width. PNG/Copy inclusion remains controlled independently by Plot Settings.
 

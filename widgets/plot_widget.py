@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pyqtgraph as pg
 from PySide6 import QtCore, QtGui, QtWidgets
+from ui_text import chinese, message, tr, translate_controls
 
 from core.models import Dataset, MarkerConfig, PlotConfig
 from core.network_transform import extract_dataset
@@ -716,6 +717,7 @@ class MarkerCard(QtWidgets.QFrame):
             lambda: self.frequency_changed.emit(self.marker_id, self.frequency.value() * 1e9)
         )
         self.visibility_button = QtWidgets.QToolButton()
+        self.visibility_button.setProperty("dynamicLabel", True)
         self.visibility_button.clicked.connect(self._toggle_visibility)
         self.delete_button = QtWidgets.QToolButton()
         self.delete_button.setText("×")
@@ -754,8 +756,8 @@ class MarkerCard(QtWidgets.QFrame):
         self.frequency.blockSignals(True)
         self.frequency.setValue(marker.frequency_hz / 1e9)
         self.frequency.blockSignals(False)
-        self.visibility_button.setText("Hide" if marker.visible else "Show")
-        self.visibility_button.setToolTip("Hide marker line" if marker.visible else "Show marker line")
+        self.visibility_button.setText(tr(self, "Hide" if marker.visible else "Show"))
+        self.visibility_button.setToolTip(tr(self, "Hide marker line" if marker.visible else "Show marker line"))
         self._render_readout()
         # A hidden marker remains manageable from its compact header, while its
         # potentially long list of trace readings is folded away with the line.
@@ -901,6 +903,7 @@ class ReportLegendDialog(QtWidgets.QDialog):
         layout.addWidget(self.table, 1)
         layout.addWidget(self.full_names_button, alignment=QtCore.Qt.AlignLeft)
         layout.addWidget(buttons)
+        translate_controls(self)
 
     def _use_full_names(self) -> None:
         for row in range(self.table.rowCount()):
@@ -983,6 +986,8 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
         self.name_edit = QtWidgets.QLineEdit(config.name)
         plot_name_width = max(180, self.name_edit.fontMetrics().averageCharWidth() * 20 + 16)
         self.name_edit.setFixedWidth(plot_name_width)
+        self.base_name_width = plot_name_width
+        self.ui_factor = 1.0
         self.format_combo = QtWidgets.QComboBox()
         self.format_combo.addItems([item.value for item in DisplayFormat])
         self.format_combo.setCurrentText(config.display_format)
@@ -991,6 +996,7 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
         for edit in (self.freq_min, self.freq_max, self.freq_step, self.y_min, self.y_max, self.y_step):
             five_char_width = max(48, min(60, edit.fontMetrics().averageCharWidth() * 5 + 12))
             edit.setFixedWidth(five_char_width)
+            edit.setProperty("baseWidth", five_char_width)
         if config.frequency_range_hz:
             self.freq_min.setText(f"{config.frequency_range_hz[0] / 1e9:g}")
             self.freq_max.setText(f"{config.frequency_range_hz[1] / 1e9:g}")
@@ -1149,6 +1155,35 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
         self.refresh()
         QtCore.QTimer.singleShot(0, self._restore_marker_panel_state)
 
+    def apply_interface(self, scale):
+        self.ui_factor = scale
+        self.name_edit.setFixedWidth(round(self.base_name_width * scale))
+        for edit in (self.freq_min, self.freq_max, self.freq_step, self.y_min, self.y_max, self.y_step):
+            edit.setFixedWidth(round(edit.property("baseWidth") * scale))
+        self.marker_info_toolbar_row.setFixedHeight(round(30 * scale))
+        self.plot.setMinimumHeight(round(330 * scale))
+        if self._legend_base_minimum_height is None:
+            self.setMinimumHeight(round(self.MINIMUM_CARD_HEIGHT * scale))
+        self.marker_panel.setMinimumWidth(round(310 * scale))
+        self.marker_panel.setMaximumWidth(round(390 * scale))
+        for card in self.marker_cards.values():
+            card.frequency.setFixedWidth(round(135 * scale))
+            card.delete_button.setToolTip(tr(self, "Delete this marker"))
+        self._refresh_marker_cards()
+        self.clear_trace_action.setText(tr(self, "Clear Selected Traces"))
+        self.edit_report_legend_action.setText(tr(self, "Edit Report Legend Text…"))
+        self.find_trace_action.setText(tr(self, "Find Selected Traces" if len(self.selected_trace_indices) > 1 else "Find Selected Trace"))
+        self.plot.plotItem.ctrlMenu.setTitle(tr(self, "Plot Options"))
+        for action in self.plot.plotItem.ctrlMenu.actions():
+            source = action.property("uiSubmenu") or action.text()
+            action.setProperty("uiSubmenu", source)
+            action.setText(tr(self, source))
+        for group in ("transformGroup", "decimateGroup", "averageGroup", "alphaGroup", "gridGroup", "pointsGroup"):
+            translate_controls(getattr(self.plot.plotItem.ctrl, group), self)
+        if self.average_action is not None:
+            self.average_action.setText(tr(self, "Average"))
+        self._apply_plot_fonts()
+
     def _restore_marker_panel_state(self) -> None:
         self.marker_splitter.set_marker_available(bool(self.config.markers))
         self.marker_splitter.set_panel_expanded(
@@ -1286,6 +1321,7 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
         view_box = self.plot.getViewBox()
         plot_options = self.plot.plotItem.ctrlMenu
         average_action = next((action for action in plot_options.actions() if action.text() == "Average"), None)
+        self.average_action = average_action
         if average_action is not None:
             plot_options.removeAction(average_action)
         menu = QtWidgets.QMenu("Plot Context", self.plot)
@@ -1294,6 +1330,7 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
         self.edit_report_legend_action.triggered.connect(self.edit_report_legend)
         menu.addSeparator()
         self.find_trace_action = menu.addAction("Find Selected Trace")
+        self.find_trace_action.setProperty("dynamicLabel", True)
         self.find_trace_action.setVisible(False)
         self.find_trace_action.triggered.connect(self._find_selected_trace)
         self.clear_trace_action = menu.addAction("Clear Selected Traces")
@@ -1413,7 +1450,7 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
         count = len(self.selected_trace_indices)
         self.find_trace_action.setVisible(count > 0)
         self.clear_trace_action.setVisible(count > 0 or self.find_result_active)
-        self.find_trace_action.setText("Find Selected Traces" if count > 1 else "Find Selected Trace")
+        self.find_trace_action.setText(tr(self, "Find Selected Traces" if count > 1 else "Find Selected Trace"))
         self.trace_selection_changed.emit(self.config.id, sorted(self.selected_trace_indices))
 
     def clear_trace_selection(self) -> None:
@@ -1487,7 +1524,7 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
         self.plot.setTitle(
             value,
             color="#202830" if self.theme == "Light" else "#dfe7ef",
-            size=f"{self.config.title_font_size}pt",
+            size=f"{self.config.title_font_size*self.ui_factor:g}pt",
         )
 
     def _format_changed(self, value: str) -> None:
@@ -1657,17 +1694,17 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
 
     def _apply_plot_fonts(self) -> None:
         foreground = "#202830" if self.theme == "Light" else "#d8e0e8"
-        axis_style = {"font-size": f"{self.config.axis_font_size}pt", "color": foreground}
+        axis_style = {"font-size": f"{self.config.axis_font_size*self.ui_factor:g}pt", "color": foreground}
         self.plot.setLabel("bottom", "Frequency", units="GHz", **axis_style)
         self.plot.setLabel("left", axis_label(self.config.display_format), **axis_style)
         tick_font = QtGui.QFont(self.font())
-        tick_font.setPointSize(self.config.axis_font_size)
+        tick_font.setPointSizeF(self.config.axis_font_size*self.ui_factor)
         self.x_axis.setTickFont(tick_font)
         self.y_axis.setTickFont(tick_font)
         self.plot.setTitle(
             self.config.name,
             color="#202830" if self.theme == "Light" else "#dfe7ef",
-            size=f"{self.config.title_font_size}pt",
+            size=f"{self.config.title_font_size*self.ui_factor:g}pt",
         )
         self._refresh_legend_labels(foreground)
 
@@ -1681,11 +1718,12 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
         preview_color = "#005a9c" if self.theme == "Light" else "#8be9fd"
         removal_color = "#b42318" if self.theme == "Light" else "#ff6b6b"
         report_mode = self.config.legend_mode == "report"
-        size = f"{self.config.legend_font_size}pt"
+        size = f"{self.config.legend_font_size*self.ui_factor:g}pt"
         self.legend.setLabelTextSize(size)
         self.legend.setLabelTextColor(foreground)
         if self.legend.mode_button is not None:
             self.legend.mode_button.set_mode(report_mode, self.theme == "Light")
+            self.legend.mode_button.setToolTip(tr(self, "A: return to Analysis Legend" if report_mode else "R: switch to Report mode and edit Legend text"))
         if self.legend.dock_button is not None:
             self.legend.dock_button.set_symbol("↓", "Move Legend below Frequency", self.theme == "Light")
         if self._sync_floating_legend_entries(report_mode):
@@ -1841,7 +1879,10 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
                 self.config_changed.emit()
         except ValueError as exc:
             if not silent:
-                QtWidgets.QMessageBox.warning(self, "Invalid range", str(exc))
+                reason = str(exc)
+                if chinese(self) and "could not convert" in reason:
+                    reason = "請輸入有效的數字。"
+                message(self, "warning", "Invalid range", reason)
 
     @staticmethod
     def _optional_positive(text: str, label: str) -> float | None:
@@ -2185,7 +2226,7 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
 
     def copy_image_to_clipboard(self) -> None:
         QtWidgets.QApplication.clipboard().setPixmap(self.render_pixmap())
-        self.image_copied.emit(f'Copied "{self.config.name}" image to clipboard')
+        self.image_copied.emit(f"已將「{self.config.name}」複製到剪貼簿" if chinese(self) else f'Copied "{self.config.name}" image to clipboard')
 
     def autoscale(self) -> None:
         # Derive engineering-friendly bounds from visible data while retaining
@@ -2265,7 +2306,7 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
         self.config.markers.append(marker)
         self.active_marker_id = marker.id
         self._rebuild_markers()
-        self.marker_changed.emit(f"Added {marker.name} at {frequency_ghz:.6g} GHz")
+        self.marker_changed.emit(f"已新增 {marker.name}（{frequency_ghz:.6g} GHz）" if chinese(self) else f"Added {marker.name} at {frequency_ghz:.6g} GHz")
         self.config_changed.emit()
 
     def delete_marker(self, marker_id: str) -> None:
@@ -2276,7 +2317,7 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
         if self.active_marker_id == marker_id:
             self.active_marker_id = self.config.markers[-1].id if self.config.markers else None
         self._rebuild_markers()
-        self.marker_changed.emit(f"Deleted {marker.name}")
+        self.marker_changed.emit(f"已刪除 {marker.name}" if chinese(self) else f"Deleted {marker.name}")
         self.config_changed.emit()
 
     def set_marker_frequency(self, marker_id: str, frequency_hz: float) -> None:
@@ -2300,7 +2341,8 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
         if line:
             line.setVisible(marker.visible)
         self._update_marker_card(marker)
-        self.marker_changed.emit(f"{marker.name} {'shown' if marker.visible else 'hidden'}")
+        state = ("已顯示" if marker.visible else "已隱藏") if chinese(self) else ("shown" if marker.visible else "hidden")
+        self.marker_changed.emit(f"{marker.name} {state}")
         self.config_changed.emit()
 
     def set_all_markers_visible(self, visible: bool) -> None:
@@ -2312,16 +2354,16 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
             if line:
                 line.setVisible(marker.visible)
             self._update_marker_card(marker)
-        self.marker_changed.emit("All markers shown" if visible else "All markers hidden")
+        self.marker_changed.emit(tr(self, "All markers shown" if visible else "All markers hidden"))
         self.config_changed.emit()
 
     def delete_all_markers(self) -> None:
         if not self.config.markers:
             return
-        answer = QtWidgets.QMessageBox.question(
-            self,
+        answer = message(
+            self, "question",
             "Delete all markers",
-            f'Delete all {len(self.config.markers)} marker(s) from "{self.config.name}"?',
+            f"刪除「{self.config.name}」的全部 {len(self.config.markers)} 個標記嗎？" if chinese(self) else f'Delete all {len(self.config.markers)} marker(s) from "{self.config.name}"?',
             QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.Cancel,
             QtWidgets.QMessageBox.Cancel,
         )
@@ -2330,7 +2372,7 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
         self.config.markers.clear()
         self.active_marker_id = None
         self._rebuild_markers()
-        self.marker_changed.emit("Deleted all markers")
+        self.marker_changed.emit(tr(self, "Deleted all markers"))
         self.config_changed.emit()
 
     def select_marker(self, marker_id: str) -> None:
@@ -2386,6 +2428,8 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
             line.setVisible(marker.visible)
             self.marker_lines[marker.id] = line
             card = MarkerCard(marker)
+            card.frequency.setFixedWidth(round(135*self.ui_factor))
+            card.delete_button.setToolTip(tr(self, "Delete this marker"))
             card.apply_theme(self.theme)
             card.delete_requested.connect(self.delete_marker)
             card.selected.connect(self.select_marker)
@@ -2443,7 +2487,7 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
             ):
                 continue
             if marker.frequency_hz < dataset.frequency_hz[0] or marker.frequency_hz > dataset.frequency_hz[-1]:
-                value_text = "Out of range"
+                value_text = tr(self, "Out of range")
             else:
                 upper = int(np.searchsorted(dataset.frequency_hz, marker.frequency_hz, side="left"))
                 if upper <= 0:
@@ -2482,7 +2526,7 @@ class AnalyzerPlotWidget(QtWidgets.QFrame):
             card.set_trace_highlights(self.selected_trace_indices, self.preview_trace_index)
 
     def export_png_dialog(self) -> None:
-        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Export plot", f"{self.config.name}.png", "PNG (*.png)")
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, tr(self, "Export plot"), f"{self.config.name}.png", "PNG (*.png)")
         if path:
             self.export_png(path)
 

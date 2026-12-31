@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import fnmatch
 import re
+from pathlib import Path
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from ui_text import chinese, message, options, tr, translate_controls
 
 from core.models import Dataset, TraceConfig
 from core.sparameter_math import (
@@ -49,6 +51,192 @@ class TraceSortItem(QtWidgets.QTableWidgetItem):
         return super().__lt__(other)
 
 
+class DatasetChoices(QtWidgets.QListWidget):
+    """Check marks mirror extended row selection, including filtered rows."""
+
+    def mousePressEvent(self, event):
+        item = self.itemAt(event.position().toPoint())
+        if item and event.button() == QtCore.Qt.LeftButton:
+            option = QtWidgets.QStyleOptionViewItem()
+            self.initViewItemOption(option)
+            option.rect = self.visualItemRect(item)
+            self.itemDelegate().initStyleOption(option, self.indexFromItem(item))
+            rect = self.style().subElementRect(
+                QtWidgets.QStyle.SE_ItemViewItemCheckIndicator, option, self)
+            if rect.adjusted(-3, -2, 3, 2).contains(event.position().toPoint()):
+                self.setCurrentItem(item, QtCore.QItemSelectionModel.NoUpdate)
+                item.setSelected(not item.isSelected())
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+
+class DatasetGroupDialog(QtWidgets.QDialog):
+    def __init__(self, selector):
+        super().__init__(selector)
+        self.setWindowTitle("Select datasets")
+        self.resize(680, 520)
+        self.groups = dict(selector.dataset_groups)
+        self.initial = selector._selected_dataset_ids()
+        self.datasets = selector._datasets
+        layout = QtWidgets.QVBoxLayout(self)
+        row = QtWidgets.QHBoxLayout()
+        layout.addLayout(row)
+        row.addWidget(QtWidgets.QLabel("Group"))
+        self.group = QtWidgets.QComboBox()
+        self.group.setMinimumContentsLength(12)
+        self.group.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        row.addWidget(self.group, 1)
+
+        def button(row, text, callback):
+            b = QtWidgets.QPushButton(text)
+            b.setAutoDefault(False)
+            b.clicked.connect(callback)
+            row.addWidget(b)
+            return b
+
+        self.save_as = button(row, "Save As", lambda: self.name_group(False))
+        self.update_group = button(row, "Update", self.overwrite)
+        self.rename = button(row, "Rename", lambda: self.name_group(True))
+        self.delete = button(row, "Delete", self.remove_group)
+        self.search = QtWidgets.QLineEdit()
+        self.search.setClearButtonEnabled(True)
+        self.search.setPlaceholderText("Search filenames (* wildcard, / OR, space AND)")
+        layout.addWidget(self.search)
+        row = QtWidgets.QHBoxLayout()
+        layout.addLayout(row)
+        button(row, "Select All", lambda: self.select(self.datasets))
+        button(row, "Select Visible", lambda: self.select(
+            i.data(QtCore.Qt.UserRole) for i in self.items() if not i.isHidden()))
+        button(row, "Clear Selection", lambda: self.select([]))
+        row.addStretch()
+        self.count = QtWidgets.QLabel()
+        row.addWidget(self.count)
+        self.sort_button = QtWidgets.QPushButton()
+        self.sort_button.setAutoDefault(False)
+        self.descending = False
+        self.sort_button.clicked.connect(self.toggle_sort)
+        layout.addWidget(self.sort_button)
+        self.choices = DatasetChoices()
+        self.choices.setSelectionMode(QtWidgets.QAbstractItemView.ExtendedSelection)
+        layout.addWidget(self.choices)
+        layout.addWidget(QtWidgets.QLabel(
+            "Click a checkbox to toggle, Ctrl or Shift to select rows. OK applies group changes."))
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+        self.ok = buttons.button(QtWidgets.QDialogButtonBox.Ok)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        translate_controls(self)
+        self.choices.itemSelectionChanged.connect(self.sync)
+        self.search.textChanged.connect(self.filter_rows)
+        self.group.currentIndexChanged.connect(self.load_group)
+        self.populate()
+        self.reload_groups(selector.current_group())
+
+    def items(self):
+        return (self.choices.item(i) for i in range(self.choices.count()))
+
+    def ids(self):
+        # Qt selectedItems() excludes hidden rows on some platforms.
+        return [i.data(QtCore.Qt.UserRole) for i in self.items() if i.isSelected()]
+
+    def populate(self):
+        arrow = "▼" if self.descending else "▲"
+        self.sort_button.setText(f"{tr(self, 'Filename')}  {arrow}")
+        with QtCore.QSignalBlocker(self.choices):
+            self.choices.clear()
+            for d in sorted(self.datasets.values(), key=lambda d: natural_sort_key(Path(d.path).name),
+                            reverse=self.descending):
+                filename = Path(d.path).name
+                extra = f"  ·  {d.name}" if d.name != Path(d.path).stem else ""
+                item = QtWidgets.QListWidgetItem(f"{filename}{extra}   [{d.file_type} · {d.analysis_label}]",
+                                                self.choices)
+                item.setToolTip(str(d.path))
+                item.setData(QtCore.Qt.UserRole, d.id)
+                item.setFlags(item.flags() & ~QtCore.Qt.ItemIsUserCheckable)
+                item.setCheckState(QtCore.Qt.Unchecked)
+        self.filter_rows()
+
+    def toggle_sort(self):
+        ids = self.ids()
+        self.descending = not self.descending
+        self.populate()
+        self.select(ids)
+
+    def filter_rows(self):
+        for item in self.items():
+            item.setHidden(not wildcard_search_matches(self.search.text(), item.text()))
+        self.sync()
+
+    def select(self, ids):
+        ids = set(ids)
+        with QtCore.QSignalBlocker(self.choices):
+            for item in self.items():
+                item.setSelected(item.data(QtCore.Qt.UserRole) in ids)
+        self.sync()
+
+    def sync(self):
+        selected = 0
+        for item in self.items():
+            selected += item.isSelected()
+            state = QtCore.Qt.Checked if item.isSelected() else QtCore.Qt.Unchecked
+            if item.checkState() != state:
+                item.setCheckState(state)
+        label = "已選" if chinese(self) else "Selected"
+        self.count.setText(f"{label} {selected} / {len(self.datasets)}")
+        named = bool(self.group.currentData())
+        self.ok.setEnabled(bool(selected))
+        self.save_as.setEnabled(bool(selected))
+        self.update_group.setEnabled(named and bool(selected))
+        self.rename.setEnabled(named)
+        self.delete.setEnabled(named)
+
+    def reload_groups(self, name=None):
+        with QtCore.QSignalBlocker(self.group):
+            self.group.clear()
+            self.group.addItem(tr(self, "Current selection"), None)
+            for key in self.groups:
+                self.group.addItem(key, key)
+            self.group.setCurrentIndex(self.group.findData(name) if name else 0)
+        self.load_group()
+
+    def load_group(self):
+        self.select(self.groups.get(self.group.currentData(), self.initial))
+
+    def name_group(self, rename):
+        old = self.group.currentData() if rename else None
+        name, ok = QtWidgets.QInputDialog.getText(
+            self, tr(self, "Rename" if rename else "Save As"), tr(self, "Group name"), text=old or "")
+        name = name.strip()
+        if not ok:
+            return
+        if not name or any(n.casefold() == name.casefold() and n != old for n in self.groups):
+            message(self, "warning", "Group", "Enter a unique, non-empty group name.")
+            return
+        selection = self.ids()
+        self.groups[name] = self.groups.pop(old) if rename else selection
+        self.reload_groups(name)
+        self.select(selection)
+
+    def confirmed(self, action):
+        name = self.group.currentData()
+        title = tr(self, action)
+        prompt = f"確定要{title}群組「{name}」嗎？" if chinese(self) else f'{action} group "{name}"?'
+        box = QtWidgets.QMessageBox
+        return message(self, "question", title, prompt, box.Yes | box.No, box.No) == box.Yes
+
+    def overwrite(self):
+        if self.confirmed("Update"):
+            self.groups[self.group.currentData()] = self.ids()
+
+    def remove_group(self):
+        if self.confirmed("Delete"):
+            del self.groups[self.group.currentData()]
+            self.initial = self.ids() or self.initial
+            self.reload_groups()
+
+
 class TraceSelector(QtWidgets.QWidget):
     trace_requested = QtCore.Signal(str, str)
     traces_requested = QtCore.Signal(object)
@@ -58,6 +246,7 @@ class TraceSelector(QtWidgets.QWidget):
         super().__init__(parent)
         self._datasets: dict[str, Dataset] = {}
         self._custom_dataset_ids: list[str] = []
+        self.dataset_groups: dict[str, list[str]] = {}
         self.dataset_combo = QtWidgets.QComboBox()
         self.select_datasets_button = QtWidgets.QToolButton(text="multiple")
         self.select_datasets_button.setToolTip("Select multiple datasets")
@@ -113,7 +302,9 @@ class TraceSelector(QtWidgets.QWidget):
         current = self.dataset_combo.currentData()
         self._datasets = datasets
         self._custom_dataset_ids = [item for item in self._custom_dataset_ids if item in datasets]
-        self.select_datasets_button.setEnabled(len(datasets) >= 2)
+        self.dataset_groups = {name: valid for name, ids in self.dataset_groups.items()
+                               if (valid := list(dict.fromkeys(i for i in ids if i in datasets)))}
+        self.select_datasets_button.setEnabled(bool(datasets))
         self.dataset_combo.blockSignals(True)
         self.dataset_combo.clear()
         cphy = [item for item in datasets.values() if item.network_type == "cphy"]
@@ -130,9 +321,11 @@ class TraceSelector(QtWidgets.QWidget):
                 self.dataset_combo.addItem(
                     f"[ALL-S{nports}P · SE] {len(items)} datasets", f"ALL:se:{nports}"
                 )
+        for name, ids in self.dataset_groups.items():
+            self.dataset_combo.addItem(f"[Group] {name} ({len(ids)})", "GROUP:" + name)
         ordered = sorted(
             datasets.values(),
-            key=lambda item: ({"cphy": 0, "dphy": 1, "se": 2}[item.network_type], item.nports, item.name.casefold()),
+            key=lambda item: ({"cphy": 0, "dphy": 1, "se": 2}[item.network_type], item.nports, natural_sort_key(item.name)),
         )
         for dataset in ordered:
             self.dataset_combo.addItem(f"[{dataset.file_type} · {dataset.analysis_label}] {dataset.name}", dataset.id)
@@ -147,43 +340,29 @@ class TraceSelector(QtWidgets.QWidget):
         self.dataset_combo.blockSignals(False)
         self._dataset_changed()
 
+    def current_group(self):
+        key = self.dataset_combo.currentData()
+        return key[6:] if isinstance(key, str) and key.startswith("GROUP:") else None
+
     def _choose_datasets(self) -> None:
-        dialog = QtWidgets.QDialog(self)
-        dialog.setWindowTitle("Select datasets")
-        dialog.resize(440, 460)
-        layout = QtWidgets.QVBoxLayout(dialog)
-        layout.addWidget(QtWidgets.QLabel("Ctrl + click to toggle. Shift + click to select a range."))
-        choices = QtWidgets.QListWidget(dialog)
-        choices.setSelectionMode(QtWidgets.QAbstractItemView.ExtendedSelection)
-        current = self.dataset_combo.currentData()
-        selected = set(self._custom_dataset_ids) if current == self.CUSTOM_DATASETS else {current}
-        for index in range(self.dataset_combo.count()):
-            dataset_id = self.dataset_combo.itemData(index)
-            if dataset_id in self._datasets:
-                item = QtWidgets.QListWidgetItem(self.dataset_combo.itemText(index), choices)
-                item.setData(QtCore.Qt.UserRole, dataset_id)
-                item.setSelected(dataset_id in selected)
-        if choices.selectedItems():
-            choices.setCurrentItem(choices.selectedItems()[0], QtCore.QItemSelectionModel.NoUpdate)
-        layout.addWidget(choices)
-        buttons = QtWidgets.QDialogButtonBox(
-            QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel
-        )
-        ok = buttons.button(QtWidgets.QDialogButtonBox.Ok)
-        ok.setEnabled(bool(choices.selectedItems()))
-        choices.itemSelectionChanged.connect(lambda: ok.setEnabled(bool(choices.selectedItems())))
-        buttons.accepted.connect(dialog.accept)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
+        dialog = DatasetGroupDialog(self)
         if dialog.exec() == QtWidgets.QDialog.Accepted:
-            selected_items = sorted(choices.selectedItems(), key=choices.row)
-            self._custom_dataset_ids = [item.data(QtCore.Qt.UserRole) for item in selected_items]
+            self.dataset_groups = dialog.groups
+            ids = dialog.ids()
+            name = dialog.group.currentData()
+            if name and set(ids) == set(self.dataset_groups[name]):
+                key = "GROUP:" + name
+            else:
+                self._custom_dataset_ids = ids
+                key = self.CUSTOM_DATASETS
             self.set_datasets(self._datasets)
-            self.dataset_combo.setCurrentIndex(self.dataset_combo.findData(self.CUSTOM_DATASETS))
+            self.dataset_combo.setCurrentIndex(self.dataset_combo.findData(key))
         dialog.deleteLater()
 
     def _selected_dataset_ids(self) -> list[str]:
         data = self.dataset_combo.currentData()
+        if self.current_group():
+            return self.dataset_groups.get(self.current_group(), [])
         if data == self.CUSTOM_DATASETS:
             return self._custom_dataset_ids
         if data in self._datasets:
@@ -218,7 +397,37 @@ class TraceSelector(QtWidgets.QWidget):
         index = self.trace_type.findData(previous)
         self.trace_type.setCurrentIndex(index if index >= 0 else 0)
         self.trace_type.blockSignals(False)
+        self.translate_filters()
         self.refresh()
+
+    def translate_filters(self):
+        for combo, name in ((self.response_filter, "Output Mode: Any"),
+                            (self.stimulus_filter, "Input Mode: Any"),
+                            (self.route_filter, "Direction: Any"),
+                            (self.r_filter, "Rotate: ALL (1R / 2R / 3R)")):
+            with QtCore.QSignalBlocker(combo):
+                combo.setItemText(0, tr(self, name))
+        with QtCore.QSignalBlocker(self.trace_type):
+            for i in range(self.trace_type.count()):
+                key = self.trace_type.itemData(i)
+                n = self._shared_port_count()
+                text = {"cphy": tr(self, "C-PHY modal (X / Y / CM)"),
+                        "dphy": tr(self, "DIFF mixed-mode (dm/cm)"),
+                        "se": f"單端（SE 埠 1–{n}）" if chinese(self) else f"Single-ended (SE ports 1–{n})"}
+                self.trace_type.setItemText(i, text[key])
+        combo = self.dataset_combo
+        with QtCore.QSignalBlocker(combo):
+            for i in range(combo.count()):
+                if combo.itemData(i) in self._datasets:
+                    continue
+                key = combo.itemData(i)
+                if key.startswith("GROUP:"):
+                    prefix = "[群組]" if chinese(self) else "[Group]"
+                    combo.setItemText(i, f"{prefix} {key[6:]} ({len(self.dataset_groups[key[6:]])})")
+                    continue
+                source = combo.itemData(i, QtCore.Qt.UserRole + 1) or combo.itemText(i)
+                combo.setItemData(i, source, QtCore.Qt.UserRole + 1)
+                combo.setItemText(i, source.replace("[Selected]", "[已選]").replace(" datasets", " 個資料集") if chinese(self) else source)
 
     def _configure_filters(self, trace_type: str) -> None:
         response_value, stimulus_value = self.response_filter.currentText(), self.stimulus_filter.currentText()
@@ -230,6 +439,8 @@ class TraceSelector(QtWidgets.QWidget):
             response_items, stimulus_items = ["Output Mode: Any", "d", "c"], ["Input Mode: Any", "d", "c"]
         else:
             response_items, stimulus_items = ["Output Mode: Any"], ["Input Mode: Any"]
+        response_items[0] = tr(self, response_items[0])
+        stimulus_items[0] = tr(self, stimulus_items[0])
         if [self.response_filter.itemText(i) for i in range(self.response_filter.count())] != response_items:
             self.response_filter.clear()
             self.response_filter.addItems(response_items)
@@ -334,7 +545,7 @@ class TraceTable(QtWidgets.QWidget):
         self.hide_button = QtWidgets.QPushButton("Hide Selected")
         self.color_button = QtWidgets.QPushButton("Set Color")
         self.style_combo = QtWidgets.QComboBox()
-        self.style_combo.addItems(self.STYLES)
+        options(self.style_combo, self.STYLES)
         self.apply_style_button = QtWidgets.QPushButton("Apply Style")
         self.delete_button = QtWidgets.QPushButton("Delete Selected")
         self.delete_all_button = QtWidgets.QPushButton("Delete All Traces")
@@ -383,7 +594,6 @@ class TraceTable(QtWidgets.QWidget):
         action_row.addLayout(style_row, 4, 0, 1, 2)
         batch_help = QtWidgets.QLabel("Select one or more rows below, then apply an action to all selected traces.")
         batch_help.setWordWrap(True)
-        batch_help.setStyleSheet("color:#91a0ad; font-size:9pt;")
         batch_box = QtWidgets.QGroupBox("BATCH OPERATIONS — SELECTED TRACES")
         batch_layout = QtWidgets.QVBoxLayout(batch_box)
         batch_layout.setContentsMargins(7, 7, 7, 7)
@@ -511,9 +721,11 @@ class TraceTable(QtWidgets.QWidget):
             self.table.setItem(table_row, 3, color_item)
             self.table.setCellWidget(table_row, 3, self._centered(color))
             style = QtWidgets.QComboBox()
-            style.addItems(self.STYLES)
-            style.setCurrentText(trace.line_style)
-            style.currentTextChanged.connect(lambda value, i=source_index: self._set_style(i, value))
+            options(style, self.STYLES)
+            style.setCurrentIndex(max(0, style.findData(trace.line_style)))
+            if chinese(self):
+                translate_controls(style, self)
+            style.currentIndexChanged.connect(lambda _, i=source_index, c=style: self._set_style(i, c.currentData()))
             style_rank = self.STYLES.index(trace.line_style) if trace.line_style in self.STYLES else len(self.STYLES)
             self.table.setItem(table_row, 4, TraceSortItem("", source_index, style_rank))
             self.table.setCellWidget(table_row, 4, style)
@@ -586,9 +798,13 @@ class TraceTable(QtWidgets.QWidget):
                 selected.append(int(item.data(TraceSortItem.SOURCE_ROLE)))
         return selected
 
-    def _selection_changed(self) -> None:
+    def update_selection_label(self):
         count = len(self.selected_source_indices())
-        self.selected_label.setText(f"Selected traces: {count}")
+        self.selected_label.setText(f"已選曲線：{count}" if chinese(self) else f"Selected traces: {count}")
+        return count
+
+    def _selection_changed(self) -> None:
+        count = self.update_selection_label()
         for widget in (
             self.show_button, self.hide_button, self.color_button,
             self.style_combo, self.apply_style_button, self.delete_button,
@@ -614,7 +830,7 @@ class TraceTable(QtWidgets.QWidget):
     def _batch_style(self) -> None:
         indices = self.selected_source_indices()
         for index in indices:
-            self._traces[index].line_style = self.style_combo.currentText()
+            self._traces[index].line_style = self.style_combo.currentData()
         if indices:
             self.trace_changed.emit()
 
@@ -637,17 +853,17 @@ class TraceTable(QtWidgets.QWidget):
         count = len(self._traces)
         if count == 0:
             return
-        first = QtWidgets.QMessageBox.question(
-            self,
+        first = message(
+            self, "question",
             "Delete all traces",
-            f"Delete all {count} trace(s) from the active plot?",
+            f"刪除目前圖表的全部 {count} 條曲線嗎？" if chinese(self) else f"Delete all {count} trace(s) from the active plot?",
             QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.Cancel,
             QtWidgets.QMessageBox.Cancel,
         )
         if first != QtWidgets.QMessageBox.Yes:
             return
-        second = QtWidgets.QMessageBox.question(
-            self,
+        second = message(
+            self, "question",
             "Confirm delete all traces",
             "This will remove every trace from the active plot. Confirm again?",
             QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.Cancel,
